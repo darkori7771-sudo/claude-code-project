@@ -1,0 +1,59 @@
+// flat artwork for the 3D objects (all documents are generic mock-ups without personal data)
+const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
+const F = path.resolve('../assets/fonts'), OUT = path.resolve('../assets/tex');
+const font = ['Medium:500','SemiBold:600','Bold:700','ExtraBold:800','Black:900'].map(s=>{const [n,w]=s.split(':');return `@font-face{font-family:NS;font-weight:${w};src:url(data:font/ttf;base64,${fs.readFileSync(`${F}/NotoSans-${n}.ttf`).toString('base64')})}`}).join('');
+const waves=(c,o,n=26)=>`<svg style="position:absolute;inset:0;width:100%;height:100%;opacity:${o}" viewBox="0 0 1400 900" preserveAspectRatio="none">${Array.from({length:n},(_,i)=>`<path d="M-50 ${i*38} C 300 ${i*38-140}, 700 ${i*38+190}, 1450 ${i*38-60}" fill="none" stroke="${c}" stroke-width="2"/>`).join('')}</svg>`;
+const bar=(w,h=26,c='rgba(20,40,40,.28)')=>`<div style="width:${w}px;height:${h}px;border-radius:${h/2}px;background:${c}"></div>`;
+const chip=(s=1,m=false)=>`<svg width="${190*s}" height="${146*s}" viewBox="0 0 190 146"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b0"/><stop offset=".45" stop-color="#f3c040"/><stop offset="1" stop-color="#b9811a"/></linearGradient></defs><rect x="3" y="3" width="184" height="140" rx="24" fill="${m?'#5a5a5a':'url(#g)'}"/>${m?'':`<g stroke="#8a5d0c" stroke-width="4" fill="none"><path d="M3 50H66M3 96H66M124 50H187M124 96H187M95 3V40M95 106V143"/><rect x="66" y="40" width="58" height="66" rx="14"/></g>`}</svg>`;
+const nfc=(c)=>`<svg width="86" height="110" viewBox="0 0 86 110" fill="none" stroke="${c}" stroke-width="10" stroke-linecap="round"><path d="M12 36a34 34 0 0 1 0 38M32 24a58 58 0 0 1 0 62M52 12a82 82 0 0 1 0 86"/></svg>`;
+const T={
+snils:[1400,900,`<div style="position:absolute;inset:0;background:linear-gradient(135deg,#d9f7e6,#a8ebc8 55%,#7fdcae)"></div>${waves('#17905a',.20)}
+ <div style="position:absolute;left:86px;top:70px;font-weight:700;font-size:46px;color:#0d5a3a;letter-spacing:3px">СТРАХОВОЕ СВИДЕТЕЛЬСТВО</div>
+ <div style="position:absolute;left:78px;top:150px;font-weight:900;font-size:300px;letter-spacing:-6px;color:#0b4d32;line-height:1">СНИЛС</div>
+ <div style="position:absolute;left:86px;top:505px;font-weight:800;font-size:104px;color:#0d5a3a;letter-spacing:4px">000-000-000 00</div>
+ <div style="position:absolute;left:90px;top:680px;display:flex;flex-direction:column;gap:30px">${bar(620,34)}${bar(440,34)}</div>`],
+bank:[1400,884,`<div style="position:absolute;inset:0;background:linear-gradient(120deg,#0e1016 0%,#2a2e39 38%,#151821 62%,#3a3f4d 100%)"></div>${waves('#ffffff',.07,30)}
+ <div style="position:absolute;inset:0;background:radial-gradient(900px 500px at 88% 8%,rgba(255,201,40,.55),transparent 65%),radial-gradient(800px 500px at 4% 105%,rgba(34,199,130,.38),transparent 62%)"></div>
+ <div style="position:absolute;left:92px;top:82px;font-weight:800;font-size:62px;color:#fff;letter-spacing:1px">БАНКОВСКАЯ КАРТА</div>
+ <div style="position:absolute;left:92px;top:262px">${chip(1.12)}</div><div style="position:absolute;left:340px;top:286px">${nfc('rgba(255,255,255,.85)')}</div>
+ <div style="position:absolute;left:92px;top:520px;font-weight:700;font-size:92px;letter-spacing:9px;color:#f4f5f8">•••• •••• •••• 0000</div>
+ <div style="position:absolute;left:96px;top:700px;font-weight:600;font-size:46px;color:rgba(255,255,255,.72);letter-spacing:4px">00/00</div>
+ <div style="position:absolute;right:92px;bottom:80px;font-weight:900;font-size:70px;color:#ffc928;letter-spacing:2px">DEBIT</div>`],
+bank_m:[1400,884,`<div style="position:absolute;inset:0;background:#5e5e5e"></div><div style="position:absolute;left:92px;top:262px">${chip(1.12,true)}</div>`],
+bank_back:[1400,884,`<div style="position:absolute;inset:0;background:linear-gradient(120deg,#20232c,#12141b)"></div><div style="position:absolute;left:0;right:0;top:110px;height:170px;background:#050608"></div><div style="position:absolute;left:92px;top:370px;width:820px;height:120px;background:#e9e9ee;border-radius:10px"></div>`],
+sim:[1000,1320,`<div style="position:absolute;inset:0;background:linear-gradient(150deg,#ffe27a,#ffc928 45%,#f0a90a)"></div>
+ <div style="position:absolute;left:84px;top:80px;font-weight:900;font-size:235px;letter-spacing:-6px;color:#111318;line-height:1">SIM</div>
+ <div style="position:absolute;left:94px;top:318px;font-weight:800;font-size:78px;color:#111318;letter-spacing:2px">СИМ-КАРТА</div>
+ <svg style="position:absolute;left:130px;top:520px" width="740" height="680" viewBox="0 0 740 680"><defs><linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c0"/><stop offset=".5" stop-color="#e8b63a"/><stop offset="1" stop-color="#a87414"/></linearGradient></defs><rect x="6" y="6" width="728" height="668" rx="90" fill="url(#s)"/><g stroke="#6b470a" stroke-width="13" fill="none"><path d="M6 175H250M6 340H250M6 505H250M490 175H734M490 340H734M490 505H734M370 6V150M370 530V674"/><rect x="250" y="150" width="240" height="380" rx="60"/></g></svg>`],
+sim_m:[1000,1320,`<div style="position:absolute;inset:0;background:#1a1a1a"></div><div style="position:absolute;left:136px;top:526px;width:728px;height:668px;border-radius:90px;background:#5c5c5c"></div>`],
+sim_back:[1000,1320,`<div style="position:absolute;inset:0;background:linear-gradient(150deg,#ffd75a,#f3b21a)"></div><div style="position:absolute;left:100px;top:560px;font-weight:900;font-size:170px;color:rgba(17,19,24,.85)">4G/5G</div>`],
+phone:[760,1560,`<div style="position:absolute;inset:0;background:linear-gradient(180deg,#f5f8ff,#dfe9ff)"></div>
+ <div style="position:absolute;left:0;right:0;top:0;height:560px;background:linear-gradient(160deg,#0d4cd3,#2f7bff)"></div>
+ <div style="position:absolute;left:0;right:0;top:190px;text-align:center;font-weight:900;font-size:122px;letter-spacing:-4px;color:#fff">гос<span style="color:#ff5a5f">услуги</span></div>
+ <div style="position:absolute;left:50%;top:640px;transform:translateX(-50%);width:400px;height:400px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#5df0b4,#22c782 60%,#0f9a60);display:flex;align-items:center;justify-content:center"><svg width="240" height="240" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.8l5 5L19.5 7"/></svg></div>
+ <div style="position:absolute;left:90px;right:90px;top:1150px;display:flex;flex-direction:column;gap:34px">${bar(580,54,'#c6d6f7')}${bar(420,54,'#c6d6f7')}</div>`],
+license:[1400,884,`<div style="position:absolute;inset:0;background:linear-gradient(120deg,#ffd9e4,#f7e9f4 45%,#cfe3ff)"></div>${waves('#c2487a',.16)}
+ <div style="position:absolute;left:78px;top:54px;font-weight:900;font-size:62px;color:#7a1f45;letter-spacing:-1px">ВОДИТЕЛЬСКОЕ УДОСТОВЕРЕНИЕ</div>
+ <div style="position:absolute;left:78px;top:190px;width:370px;height:470px;border-radius:26px;background:linear-gradient(180deg,#e9eef9,#b9c8e6);overflow:hidden"><svg viewBox="0 0 100 127" width="370" height="470"><circle cx="50" cy="48" r="20" fill="#6f7f9f"/><path d="M12 127c2-34 18-46 38-46s36 12 38 46z" fill="#6f7f9f"/></svg></div>
+ <div style="position:absolute;left:510px;top:196px;display:flex;flex-direction:column;gap:44px">${bar(720,40,'rgba(90,30,70,.30)')}${bar(560,40,'rgba(90,30,70,.30)')}${bar(640,40,'rgba(90,30,70,.30)')}${bar(420,40,'rgba(90,30,70,.30)')}</div>
+ <div style="position:absolute;left:510px;top:560px;font-weight:800;font-size:84px;color:#7a1f45;letter-spacing:4px">00 00 000000</div>
+ <div style="position:absolute;left:78px;bottom:58px;display:flex;gap:26px">${['A','B','C','D'].map((c,i)=>`<div style="width:120px;height:92px;border-radius:18px;background:${i==1?'#7a1f45':'rgba(122,31,69,.16)'};color:${i==1?'#fff':'#7a1f45'};font-weight:900;font-size:64px;display:flex;align-items:center;justify-content:center">${c}</div>`).join('')}</div>`],
+passport:[1000,1400,`<div style="position:absolute;inset:0;background:linear-gradient(140deg,#8d1830,#5f0d20 60%,#7a1429)"></div><div style="position:absolute;inset:44px;border:5px solid rgba(255,208,96,.75);border-radius:26px"></div>
+ <div style="position:absolute;left:0;right:0;top:170px;text-align:center;font-weight:900;font-size:136px;color:#ffd56a;letter-spacing:6px">ПАСПОРТ</div>
+ <svg style="position:absolute;left:250px;top:470px" width="500" height="500" viewBox="0 0 100 100" fill="none" stroke="#ffd56a" stroke-width="3.2"><circle cx="50" cy="50" r="44"/><ellipse cx="50" cy="50" rx="19" ry="44"/><path d="M6 50H94M12 28H88M12 72H88"/></svg>
+ <div style="position:absolute;left:0;right:0;top:1085px;text-align:center;font-weight:800;font-size:92px;color:#ffd56a;letter-spacing:12px">PASSPORT</div>`],
+passport_m:[1000,1400,`<div style="position:absolute;inset:0;background:#0a0a0a"></div><div style="position:absolute;inset:44px;border:5px solid #fff;border-radius:26px"></div>
+ <div style="position:absolute;left:0;right:0;top:170px;text-align:center;font-weight:900;font-size:136px;color:#fff;letter-spacing:6px">ПАСПОРТ</div>
+ <svg style="position:absolute;left:250px;top:470px" width="500" height="500" viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="3.2"><circle cx="50" cy="50" r="44"/><ellipse cx="50" cy="50" rx="19" ry="44"/><path d="M6 50H94M12 28H88M12 72H88"/></svg>
+ <div style="position:absolute;left:0;right:0;top:1085px;text-align:center;font-weight:800;font-size:92px;color:#fff;letter-spacing:12px">PASSPORT</div>`],
+page:[1000,1400,`<div style="position:absolute;inset:0;background:#fdfdfb"></div><div style="position:absolute;left:0;right:0;top:110px;text-align:center;font-weight:900;font-size:120px;color:#15181f;letter-spacing:4px">ПЕРЕВОД</div>
+ <div style="position:absolute;left:110px;top:340px;display:flex;flex-direction:column;gap:44px">${[780,740,780,620,780,700,780,520].map(w=>bar(w,34,'#c9ced8')).join('')}</div><div style="position:absolute;left:110px;top:1100px">${bar(330,34,'#c9ced8')}</div>`],
+...Object.fromEntries([['dec','ДЕКАБР','2026','#111318','#FFC928','#fff'],['jan','ЯНВАР','2027','#FFC928','#111318','#111318'],['y26','СОЛИ','2026','#111318','#FFC928','#fff'],['y27','СОЛИ','2027','#22C782','#0b3f2a','#fff']].map(([k,m,y,c,,tc])=>[k,[1200,1200,`<div style="position:absolute;inset:0;background:#fbfbf9"></div><div style="position:absolute;left:0;right:0;top:0;height:420px;background:${c}"></div>
+ <div style="position:absolute;left:0;right:0;top:158px;text-align:center;font-weight:900;font-size:${m.length>5?212:232}px;line-height:1;color:${tc};letter-spacing:2px">${m}</div>
+ <div style="position:absolute;left:0;right:0;top:${k[0]=='y'?560:468}px;text-align:center;font-weight:900;font-size:${k[0]=='y'?470:352}px;line-height:1;color:#14171d;letter-spacing:-12px">${y}</div>
+ ${k[0]=='y'?'':`<div style="position:absolute;left:120px;right:120px;top:884px;display:grid;grid-template-columns:repeat(7,1fr);gap:26px 34px">${Array.from({length:21},(_,i)=>`<div style="height:54px;border-radius:14px;background:${(k=='dec'&&i==20)||(k=='jan'&&i==0)?(k=='dec'?'#FF4141':'#22C782'):'#dfe2e8'}"></div>`).join('')}</div>`}`]])),
+sign:[1400,300,`<div style="position:absolute;inset:0;background:#0f3f8f"></div><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:210px;letter-spacing:16px;color:#fff">ПАРУС</div>`],
+};
+(async()=>{const b=await chromium.launch();const p=await b.newPage({deviceScaleFactor:1});
+for(const [k,[w,h,html]] of Object.entries(T)){await p.setViewportSize({width:w,height:h});await p.setContent(`<style>${font}*{box-sizing:border-box;margin:0}body{font-family:NS;width:${w}px;height:${h}px;position:relative;overflow:hidden}</style>${html}`);await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:`${OUT}/${k}.png`});}
+await b.close();console.log(Object.keys(T).join(' '))})();
