@@ -95,13 +95,20 @@ def process(im, n, s):
     return out, al
 
 
+def shutter(f):
+    """the exposure never crosses a cut: at a cut the window is shifted into the shot instead of being clamped"""
+    lo, hi = CUTS[seg(f)], CUTS[seg(f) + 1] - .001; return f + max(0., lo - (f - .46)) - max(0., (f + .46) - hi)
+
+
+def travel(f):
+    g = shutter(f); A_, B_ = matrix(g - .46), matrix(g + .46); P = np.array([[0, 0, 1], [1080, 0, 1], [0, 1920, 1], [1080, 1920, 1.]]); return np.abs(P @ A_.T - P @ B_.T).max()
+
+
 def warp(img, f, inter=cv2.INTER_LANCZOS4, border=cv2.BORDER_REFLECT_101):
-    v = speed(f); n = 1 if v < 9 else int(min(28, 5 + v / 14))
+    v = travel(f); n = 1 if v < 9 else int(min(80, 5 + v / 6))
     if n == 1: return cv2.warpAffine(img, matrix(f), (W, H), flags=inter, borderMode=border)
-    acc = 0
-    for i in range(n):
-        t = (i + .5) / n - .5; g = f + t * .92
-        lo, hi = CUTS[seg(f)], CUTS[seg(f) + 1] - .001; acc = acc + cv2.warpAffine(img, matrix(min(max(g, lo), hi)), (W, H), flags=cv2.INTER_LINEAR, borderMode=border)
+    acc = 0; c = shutter(f)
+    for i in range(n): acc = acc + cv2.warpAffine(img, matrix(c + ((i + .5) / n - .5) * .92), (W, H), flags=cv2.INTER_LINEAR, borderMode=border)
     return acc / n
 
 
@@ -112,7 +119,7 @@ def edge(f):
 
 def finish(img, al, f, s):
     if f < 7: m = edge(f)[..., None]; img = img * m + (cv2.GaussianBlur(img, (0, 0), 30) * .35 + GR * .5) * (1 - m)
-    if speed(f) < 9: img = img + {"ins": 0, "s1": .36, "s2": .26, "s3": .26, "s4": .24}.get(s, .36) * (img - cv2.GaussianBlur(img, (0, 0), 1.15))
+    if travel(f) < 9: img = img + {"ins": 0, "s1": .36, "s2": .26, "s3": .26, "s4": .24}.get(s, .36) * (img - cv2.GaussianBlur(img, (0, 0), 1.15))
     if s not in SHADE: SHADE[s] = shade_map(s)
     m = (SHADE[s] * (1 - al))[..., None]; img = img * (1 - m) + GR * m
     img = img * (VIG * (1 - LOW * {"ins": 0, "s1": 1.45, "s2": 1.35}.get(s, 1)))[..., None]

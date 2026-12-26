@@ -1,0 +1,8 @@
+// node frames2.mjs concurrency from-to [from-to ...]   -> out/fr/f-0000.jpeg ...
+import {bundle} from "@remotion/bundler"; import {renderFrames, selectComposition, openBrowser} from "@remotion/renderer"; import path from "path"; import fs from "fs";
+const c = process.argv[2]; const RG = process.argv.slice(3).map((r) => r.split("-").map(Number)); const T = Date.now(); const od = path.resolve(process.env.OD || "out/fr"); fs.mkdirSync(od, {recursive: true});
+const loc = process.env.BUNDLE || await bundle({entryPoint: path.resolve("src/index.ts"), publicDir: path.resolve("public"), symlinkPublicDir: true}); fs.writeFileSync("bundle.txt", loc);
+const browser = await openBrowser("chrome", {browserExecutable: "/opt/pw-browsers/chromium", chromeMode: "chrome-for-testing"});
+const comp = await selectComposition({serveUrl: loc, id: "Main", puppeteerInstance: browser});
+for (const [a, b] of RG) {let last = 0; await renderFrames({serveUrl: loc, composition: comp, outputDir: od, imageFormat: "jpeg", jpegQuality: 98, concurrency: Number(c), frameRange: [Number(a), Number(b)], inputProps: {}, puppeteerInstance: browser, timeoutInMilliseconds: 60000, muted: true, imageSequencePattern: "f-[frame].[ext]", onStart: () => {}, onFrameUpdate: (n) => {if (n - last >= 100) {last = n; console.log(n, ((Date.now() - T) / 1000).toFixed(0) + "s");}}});
+console.log("DONE", a, b, ((Date.now() - T) / 1000).toFixed(1) + "s");} for (const n of fs.readdirSync(od)) {const m = /^f-(\d{1,3})\.jpeg$/.exec(n); if (m) fs.renameSync(path.join(od, n), path.join(od, `f-${m[1].padStart(4, "0")}.jpeg`));} /* Remotion pads to the width of the range */ console.log("ALL"); await browser.close({silent: true}); process.exit(0);

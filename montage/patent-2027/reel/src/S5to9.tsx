@@ -3,6 +3,8 @@ import {Img, staticFile} from "remotion";
 import {C, Check, Dots, Glass, Seq, Shine, Txt, cl, ei, eo, eo5, fit, goldText, lerp, p, pop, rnd, sm, whip} from "./lib";
 
 const Layer: React.FC<{f: number; children: React.ReactNode}> = ({f, children}) => {const w = whip(f); return <div style={{position: "absolute", inset: 0, translate: `${w.x}px ${w.y}px`, filter: w.b > 1 ? `blur(${w.b}px)` : undefined}}>{children}</div>;};
+/** rays and sparks stay above the presenter's head */
+const Above: React.FC<{y: number; children: React.ReactNode}> = ({y, children}) => <div style={{position: "absolute", left: 0, top: 0, width: 1080, height: y, overflow: "hidden", maskImage: `linear-gradient(180deg, #000 ${((y - 110) / y) * 100}%, transparent)`, WebkitMaskImage: `linear-gradient(180deg, #000 ${((y - 110) / y) * 100}%, transparent)`}}>{children}</div>;
 const Cross: React.FC<{x: number; y: number; s: number; f: number; at: number}> = ({x, y, s, f, at}) => f < at ? null : <div style={{position: "absolute", left: x - s / 2, top: y - s / 2, width: s, height: s, borderRadius: s, background: "radial-gradient(circle at 34% 28%,#ff9a9a,#FF4141 60%,#d41f1f)", boxShadow: "0 10px 22px rgba(0,0,0,.45), inset 0 2px 0 rgba(255,255,255,.5)", scale: String(pop(f, at, 12)), opacity: p(f, at, at + 3)}}><svg viewBox="0 0 24 24" width={s} height={s} stroke="#fff" strokeWidth={3.4} strokeLinecap="round"><path d="M8 8l8 8M16 8l-8 8" /></svg></div>;
 
 /* ------------------------------------------------ 00:42.7-00:48.7  five services */
@@ -10,7 +12,7 @@ const TILES: [string, string, number, number, number, number, number][] = [ // s
   ["i_snils", "СНИЛС", 1306, 237, 364, 132, 1376], ["i_gos", "ГОСУСЛУГИ", 1316, 540, 364, 166, 1379], ["i_bio", "БИОМЕТРИЯ", 1333, 843, 364, 150, 1382],
   ["i_sim", "SIM-КАРТА", 1355, 389, 628, 158, 1385], ["i_bank", "БАНКОВСКАЯ КАРТА", 1407, 692, 628, 136, 1441]];
 export const S5: React.FC<{f: number}> = ({f}) => {
-  if (f < 1276 || f >= 1464) return null; const uni = sm(p(f, 1420, 1434)), out = ei(p(f, 1451, 1459));
+  if (f < 1280 || f >= 1459) return null; const uni = sm(p(f, 1420, 1434)), out = ei(p(f, 1451, 1459));
   return <Layer f={f}><div style={{position: "absolute", inset: 0, opacity: 1 - out, scale: String(1 - 0.12 * out), transformOrigin: "540px 500px"}}>
     {uni > 0 && <div style={{opacity: uni}}><Glass x={74} y={lerp(262, 216, uni)} w={932} h={lerp(470, 560, uni)} r={64} t={0.34} edge="rgba(255,201,40,.55)" blur={14} /></div>}
     {TILES.map(([n, l, a, x, y, h, bad], i) => {if (f < a) return null; const t = eo5(p(f, a, a + 14)); const X = lerp(540, x + (540 - x) * 0.035 * uni, t), Y = lerp(560, y - 4 * uni, t), s = pop(f, a, 13) * lerp(0.7, 1, eo(p(f, a, a + 8))); const fl = Math.sin((f + i * 17) / 15) * 3.5;
@@ -46,16 +48,18 @@ export const S6: React.FC<{f: number}> = ({f}) => {
     {f >= 1614 && f < 1700 && <div style={card(1614, 1699)}><Glass x={70} y={322} w={940} h={478} r={52} t={0.7} /><div style={{position: "absolute", left: 296, top: 560, width: 420, height: 420, translate: "-50% -50%", background: "radial-gradient(closest-side, rgba(255,201,40,.30), transparent)"}} /><Seq name="mall" i={bi} cx={300} cy={562} h={404} sh={0.8} />
       <Txt x={536} y={424} a="l" size={62} c="#C9D2E6" w={800} style={{opacity: p(f, 1617, 1622)}}>ТЦ</Txt><Txt x={530} y={514} a="l" size={fit("«ПАРУС»", 900, 122, 438)} style={{opacity: p(f, 1631, 1635), scale: String(pop(f, 1631, 13)), transformOrigin: "0 50%"}}>«ПАРУС»</Txt>
       {f >= 1657 && <div style={{opacity: p(f, 1657, 1661), translate: `0 ${(1 - eo5(p(f, 1657, 1674))) * 120}px`}}><div style={{position: "absolute", left: 532, top: 602, width: 440, height: 144, borderRadius: 44, background: "linear-gradient(150deg,#FFE27A,#FFC928 55%,#F0A90A)", boxShadow: "0 22px 50px rgba(255,201,40,.35), inset 0 3px 0 rgba(255,255,255,.8)"}}><Txt x={76} y={72} size={150} c={C.ink} sh={false}>2</Txt><Txt x={148} y={74} a="l" size={78} c={C.ink} sh={false}>ЭТАЖ</Txt></div></div>}</div>}
-    {f >= 1697 && <div style={{opacity: p(f, 1697, 1701), scale: String(lerp(1.22, 1, ph)), transformOrigin: "540px 570px", filter: f < 1705 ? `blur(${(1 - p(f, 1697, 1705)) * 12}px)` : undefined}}>
-      <div style={{position: "absolute", left: 62, top: 316, width: 956, height: 520, borderRadius: 52, overflow: "hidden", boxShadow: "0 44px 100px rgba(0,0,0,.6)"}}><Img src={staticFile("img/shop_bg.jpg")} style={{position: "absolute", left: -90 - 26 * par, top: -96 - 8 * par, width: 1136, scale: String(1 + 0.05 * par)}} /><Img src={staticFile("img/shop_fg.webp")} style={{position: "absolute", left: -90 + 6 * par, top: -96, width: 1136, scale: String(1.01 + 0.115 * par), transformOrigin: "50% 60%"}} />
-        <div style={{position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(10,12,16,.28) 0%, transparent 26%, transparent 46%, rgba(10,12,16,.94) 100%), radial-gradient(120% 100% at 50% 45%, transparent 55%, rgba(10,12,16,.6))"}} /><Shine f={f} at={1712} r={52} d={26} o={0.55} /><div style={{position: "absolute", inset: 0, borderRadius: 52, boxShadow: "inset 0 0 0 4px rgba(255,201,40,.75), inset 0 0 70px rgba(255,201,40,.25)"}} /></div>
-      <div style={{position: "absolute", left: 540, top: 752, translate: "-50% -50%", opacity: p(f, 1701, 1706), scale: String(pop(f, 1701, 14))}}><Txt x={0} y={0} size={152} ls={0.01} style={goldText}>A-MIXUZ</Txt></div></div>}
+    {f >= 1697 && <div style={{opacity: p(f, 1697, 1701)}}>
+      <div style={{position: "absolute", left: 540, top: 560, width: 1300, height: 760, translate: "-50% -50%", background: "radial-gradient(closest-side, rgba(255,201,40,.46), rgba(255,201,40,0))", opacity: 0.55 + 0.45 * ph}} />
+      <Above y={850}>{Array.from({length: 14}, (_, i) => <div key={i} style={{position: "absolute", left: 540, top: 560, width: 640, height: 40, transformOrigin: "0 50%", rotate: `${i * 25.7 + f * 0.3}deg`, background: "linear-gradient(90deg, rgba(255,222,130,.24), rgba(255,214,90,0))", clipPath: "polygon(0 46%,100% 0,100% 100%,0 54%)", filter: "blur(6px)", opacity: 0.8 * ph}} />)}</Above>
+      <Seq name="shop" i={(f - 1697) * 0.95} cx={540} cy={562 - 5 * Math.sin((f - 1697) / 15) * p(f, 1716, 1730)} h={476} sh={1.1} style={{scale: String(lerp(0.62, 1, eo5(p(f, 1697, 1711))) * (1 + 0.035 * par)), filter: f < 1705 ? `blur(${(1 - p(f, 1697, 1705)) * 10}px)` : "drop-shadow(0 34px 40px rgba(0,0,0,.55))"}} />
+      <Above y={860}><Dots f={f} at={1712} cx={540} cy={600} n={40} r={560} d={34} seed={7} /></Above>
+    </div>}
   </div></Layer>;
 };
 
 /* ------------------------------------------------ 00:58.8-01:03.6  the offer */
 export const S7: React.FC<{f: number}> = ({f}) => {
-  if (f < 1762 || f >= 1912) return null; const mv = sm(p(f, 1785, 1796)), hold = p(f, 1858, 1868), B = 1870, hit = f - B, out = ei(p(f, 1902, 1910)); const c2 = sm(p(f, 1866, 1876)); const rows: [string, number][] = [["СНИЛС", 1815], ["ГОСУСЛУГИ", 1825], ["БИОМЕТРИЯ", 1842]];
+  if (f < 1762 || f >= 1908) return null; const mv = sm(p(f, 1785, 1796)), hold = p(f, 1858, 1868), B = 1870, hit = f - B, out = ei(p(f, 1898, 1907)); const c2 = sm(p(f, 1866, 1876)); const rows: [string, number][] = [["СНИЛС", 1815], ["ГОСУСЛУГИ", 1825], ["БИОМЕТРИЯ", 1842]];
   return <Layer f={f}><div style={{position: "absolute", inset: 0, opacity: 1 - out, translate: `0 ${-out * 60}px`}}>
     <div style={{position: "absolute", left: lerp(540, 236, mv), top: 500, width: 760, height: 760, translate: "-50% -50%", background: "radial-gradient(closest-side, rgba(255,201,40,.34), transparent)", opacity: p(f, 1766, 1778) * (1 - c2)}} />
     <div style={{opacity: p(f, 1764, 1768) * (1 - c2), filter: c2 > 0 ? `blur(${c2 * 14}px)` : undefined}}><Seq name="sim_spin" i={(f - 1764) * 1.15} cx={lerp(540, 226, mv)} cy={lerp(488, 520, mv) + 7 * Math.sin(f / 13)} h={lerp(470, 360, mv)} style={{rotate: `${3 * Math.sin(f / 21)}deg`, scale: String(lerp(0.6, 1, eo(p(f, 1764, 1776))))}} /></div>
@@ -64,8 +68,8 @@ export const S7: React.FC<{f: number}> = ({f}) => {
     <div style={{position: "absolute", inset: 0, background: "#05060A", opacity: 0.38 * hold * (hit < 0 ? 1 : 1 - p(hit, 0, 4))}} />
     {hit >= -4 && <div style={{opacity: p(f, 1867, 1872)}}><Txt x={540} y={262} size={fit("ҲАНГОМИ ХАРИДАНИ SIM-КАРТА", 900, 66, 900)}>ҲАНГОМИ ХАРИДАНИ <span style={{color: C.gold}}>SIM-КАРТА</span></Txt></div>}
     {hit >= 0 && <>{hit < 8 && <div style={{position: "absolute", inset: 0, background: "#FFF3CF", opacity: 0.5 * (1 - hit / 8)}} />}<div style={{position: "absolute", left: 540, top: 500, width: 1500, height: 820, translate: "-50% -50%", background: "radial-gradient(closest-side, rgba(255,201,40,.55), rgba(255,201,40,0))", opacity: 0.9}} />
-      {Array.from({length: 12}, (_, i) => <div key={i} style={{position: "absolute", left: 540, top: 500, width: 760, height: 46, transformOrigin: "0 50%", rotate: `${i * 30 + f * 0.35}deg`, background: "linear-gradient(90deg, rgba(255,222,130,.26), rgba(255,214,90,0))", clipPath: "polygon(0 46%,100% 0,100% 100%,0 54%)", filter: "blur(7px)", opacity: 0.75 * eo(hit / 12)}} />)}
-      <Dots f={f} at={B} cx={540} cy={500} n={52} r={640} d={34} /><Dots f={f} at={B + 7} cx={540} cy={500} n={24} r={420} d={28} seed={5} />
+      <Above y={840}>{Array.from({length: 12}, (_, i) => <div key={i} style={{position: "absolute", left: 540, top: 500, width: 760, height: 46, transformOrigin: "0 50%", rotate: `${i * 30 + f * 0.35}deg`, background: "linear-gradient(90deg, rgba(255,222,130,.26), rgba(255,214,90,0))", clipPath: "polygon(0 46%,100% 0,100% 100%,0 54%)", filter: "blur(7px)", opacity: 0.75 * eo(hit / 12)}} />)}
+      <Dots f={f} at={B} cx={540} cy={500} n={52} r={640} d={34} /><Dots f={f} at={B + 7} cx={540} cy={500} n={24} r={420} d={28} seed={5} /></Above>
       <Seq name="bepul" i={hit * 0.85} cx={540} cy={500} h={212} sh={1.2} style={{scale: String(hit < 5 ? lerp(2.1, 1.05, eo(hit / 5)) : 1.05 - 0.05 * sm((hit - 5) / 7) + 0.0009 * hit), filter: hit < 5 ? `blur(${(1 - hit / 5) * 16}px)` : "drop-shadow(0 30px 34px rgba(0,0,0,.55))"}} />
       {rows.map(([t], i) => {const w = [246, 330, 330][i], x = [70, 332, 678][i]; return <div key={t} style={{opacity: p(hit, 4 + i * 2, 8 + i * 2), translate: `0 ${(1 - eo(p(hit, 4 + i * 2, 14 + i * 2))) * 40}px`}}><Glass x={x} y={698} w={w} h={88} r={44} t={0.7} edge="rgba(34,199,130,.6)" blur={16} /><Seq name="check" cx={x + 46} cy={742} h={56} sh={0.4} /><Txt x={x + 84} y={742} a="l" size={fit(t, 900, 42, w - 104)} sh={false}>{t}</Txt></div>;})}</>}
   </div></Layer>;
@@ -73,7 +77,7 @@ export const S7: React.FC<{f: number}> = ({f}) => {
 
 /* ------------------------------------------------ 01:03.6-01:08.9  bank card */
 export const S8: React.FC<{f: number}> = ({f}) => {
-  if (f < 1908 || f >= 2073) return null; const a = 1912, k = f - 1950; const rx = k > 0 ? 5 * Math.sin(k / 19) * p(k, 0, 20) : 0, ry = k > 0 ? 15 * Math.sin(k / 26) * p(k, 0, 20) : 0;
+  if (f < 1908 || f >= 2068) return null; const a = 1912, k = f - 1950; const rx = k > 0 ? 5 * Math.sin(k / 19) * p(k, 0, 20) : 0, ry = k > 0 ? 15 * Math.sin(k / 26) * p(k, 0, 20) : 0;
   return <Layer f={f}><div style={{position: "absolute", left: 540, top: 440, width: 1300, height: 800, translate: "-50% -50%", background: "radial-gradient(closest-side, rgba(255,201,40,.26), transparent)", opacity: p(f, a, a + 14)}} />
     <div style={{position: "absolute", inset: 0, perspective: 1500, perspectiveOrigin: "540px 440px", opacity: p(f, a, a + 4)}}><div style={{position: "absolute", inset: 0, transformOrigin: "540px 440px", transform: `rotateX(${rx}deg) rotateY(${ry}deg) scale(${lerp(0.55, 1, eo5(p(f, a, a + 22)))})`}}><Seq name="bank_spin" i={(f - a) * 1.15} cx={540} cy={434 + 6 * Math.sin(f / 16)} h={372} sh={1.1} />
       {([1962, 2022] as const).map((s) => {const t = (f - s) / 24; return t > 0 && t < 1 ? <div key={s} style={{position: "absolute", left: 250, top: 268, width: 580, height: 336, overflow: "hidden", borderRadius: 34, rotate: "-9.5deg"}}><div style={{position: "absolute", top: -120, height: 600, width: 130, left: lerp(-260, 700, sm(t)), rotate: "20deg", background: "linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent)", filter: "blur(7px)"}} /></div> : null;})}</div></div>
