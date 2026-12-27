@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_sqk8r"]
+[ext_resource type="Texture2D" path="res://assets/tex/banB_a.webp" id="2_pvb6r"]
+[ext_resource type="Texture2D" path="res://assets/map/lmE.webp" id="3_nhvv7"]
+[ext_resource type="Texture2D" path="res://assets/tex/ikat1_n.jpg" id="4_6smsy"]
+
+[resource]
+resource_name = "banB_lmE"
+render_priority = 0
+shader = ExtResource("1_sqk8r")
+shader_parameter/alb = ExtResource("2_pvb6r")
+shader_parameter/nrm = ExtResource("4_6smsy")
+shader_parameter/lm = ExtResource("3_nhvv7")
+shader_parameter/bump = 0.3
+shader_parameter/gloss = 0.0
+shader_parameter/sky_tint = null

@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_m5mlv"]
+[ext_resource type="Texture2D" path="res://assets/tex/wood_a.webp" id="2_t4yqa"]
+[ext_resource type="Texture2D" path="res://assets/map/lmW.webp" id="3_mi6sq"]
+[ext_resource type="Texture2D" path="res://assets/tex/wood_n.jpg" id="4_f1gt2"]
+
+[resource]
+resource_name = "wood_lmW"
+render_priority = 0
+shader = ExtResource("1_m5mlv")
+shader_parameter/alb = ExtResource("2_t4yqa")
+shader_parameter/nrm = ExtResource("4_f1gt2")
+shader_parameter/lm = ExtResource("3_mi6sq")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 0.0
+shader_parameter/sky_tint = null

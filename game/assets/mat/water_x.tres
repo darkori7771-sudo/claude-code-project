@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/water.gdshader" id="1_lga26"]
+[ext_resource type="Texture2D" path="res://assets/tex/clay_n.jpg" id="2_i47vx"]
+[ext_resource type="Texture2D" path="res://assets/tex/sky.jpg" id="3_60sdj"]
+
+[resource]
+resource_name = "water_x"
+render_priority = 0
+shader = ExtResource("1_lga26")
+shader_parameter/noise = ExtResource("2_i47vx")
+shader_parameter/sky = ExtResource("3_60sdj")
+shader_parameter/deep = null

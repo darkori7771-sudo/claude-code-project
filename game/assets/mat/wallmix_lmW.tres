@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_pp8is"]
+[ext_resource type="Texture2D" path="res://assets/tex/wallmix_a.webp" id="2_hygym"]
+[ext_resource type="Texture2D" path="res://assets/map/lmW.webp" id="3_u47ma"]
+[ext_resource type="Texture2D" path="res://assets/tex/wallmix_n.jpg" id="4_jci4m"]
+
+[resource]
+resource_name = "wallmix_lmW"
+render_priority = 0
+shader = ExtResource("1_pp8is")
+shader_parameter/alb = ExtResource("2_hygym")
+shader_parameter/nrm = ExtResource("4_jci4m")
+shader_parameter/lm = ExtResource("3_u47ma")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 0.0
+shader_parameter/sky_tint = null

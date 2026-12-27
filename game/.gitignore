@@ -1,0 +1,7 @@
+.godot/
+*.apk
+*.idsig
+*.aab
+export_credentials.cfg
+__pycache__/
+art_src/__pycache__/

@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_2puwc"]
+[ext_resource type="Texture2D" path="res://assets/tex/banA_a.webp" id="2_ewc3h"]
+[ext_resource type="Texture2D" path="res://assets/map/lmW.webp" id="3_mop7p"]
+[ext_resource type="Texture2D" path="res://assets/tex/ikat1_n.jpg" id="4_i1fu7"]
+
+[resource]
+resource_name = "banA_lmW"
+render_priority = 0
+shader = ExtResource("1_2puwc")
+shader_parameter/alb = ExtResource("2_ewc3h")
+shader_parameter/nrm = ExtResource("4_i1fu7")
+shader_parameter/lm = ExtResource("3_mop7p")
+shader_parameter/bump = 0.3
+shader_parameter/gloss = 0.0
+shader_parameter/sky_tint = null

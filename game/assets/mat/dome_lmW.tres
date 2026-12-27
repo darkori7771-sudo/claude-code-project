@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_uml7p"]
+[ext_resource type="Texture2D" path="res://assets/tex/dome_a.webp" id="2_gntwg"]
+[ext_resource type="Texture2D" path="res://assets/map/lmW.webp" id="3_nhhy5"]
+[ext_resource type="Texture2D" path="res://assets/tex/dome_n.jpg" id="4_u38ko"]
+
+[resource]
+resource_name = "dome_lmW"
+render_priority = 0
+shader = ExtResource("1_uml7p")
+shader_parameter/alb = ExtResource("2_gntwg")
+shader_parameter/nrm = ExtResource("4_u38ko")
+shader_parameter/lm = ExtResource("3_nhhy5")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 1.0
+shader_parameter/sky_tint = null

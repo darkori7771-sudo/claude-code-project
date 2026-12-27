@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/vlit.gdshader" id="1_0yf35"]
+[ext_resource type="Texture2D" path="res://assets/tex/burlap_a.webp" id="2_eyuwc"]
+
+[resource]
+resource_name = "burlap_x"
+render_priority = 0
+shader = ExtResource("1_0yf35")
+shader_parameter/alb = ExtResource("2_eyuwc")
+shader_parameter/has_tex = 1.0

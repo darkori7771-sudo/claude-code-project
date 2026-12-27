@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/vlit.gdshader" id="1_widlr"]
+[ext_resource type="Texture2D" path="res://assets/tex/metal_a.webp" id="2_ws2nh"]
+
+[resource]
+resource_name = "metal_x"
+render_priority = 0
+shader = ExtResource("1_widlr")
+shader_parameter/alb = ExtResource("2_ws2nh")
+shader_parameter/has_tex = 1.0

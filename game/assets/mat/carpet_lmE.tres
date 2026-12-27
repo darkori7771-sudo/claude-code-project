@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_kpv4i"]
+[ext_resource type="Texture2D" path="res://assets/tex/carpet_a.webp" id="2_1j6fh"]
+[ext_resource type="Texture2D" path="res://assets/map/lmE.webp" id="3_fev0e"]
+[ext_resource type="Texture2D" path="res://assets/tex/carpet_n.jpg" id="4_kyxsj"]
+
+[resource]
+resource_name = "carpet_lmE"
+render_priority = 0
+shader = ExtResource("1_kpv4i")
+shader_parameter/alb = ExtResource("2_1j6fh")
+shader_parameter/nrm = ExtResource("4_kyxsj")
+shader_parameter/lm = ExtResource("3_fev0e")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 0.0
+shader_parameter/sky_tint = null

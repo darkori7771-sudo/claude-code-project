@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_fpecq"]
+[ext_resource type="Texture2D" path="res://assets/tex/dirt_a.webp" id="2_usnq3"]
+[ext_resource type="Texture2D" path="res://assets/map/lmW.webp" id="3_u524e"]
+[ext_resource type="Texture2D" path="res://assets/tex/dirt_n.jpg" id="4_ejr6i"]
+
+[resource]
+resource_name = "dirt_lmW"
+render_priority = 0
+shader = ExtResource("1_fpecq")
+shader_parameter/alb = ExtResource("2_usnq3")
+shader_parameter/nrm = ExtResource("4_ejr6i")
+shader_parameter/lm = ExtResource("3_u524e")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 0.0
+shader_parameter/sky_tint = null

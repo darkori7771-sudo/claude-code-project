@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_6pne8"]
+[ext_resource type="Texture2D" path="res://assets/tex/ikat2_a.webp" id="2_3g5a5"]
+[ext_resource type="Texture2D" path="res://assets/map/lmE.webp" id="3_5n222"]
+[ext_resource type="Texture2D" path="res://assets/tex/ikat2_n.jpg" id="4_ve4jv"]
+
+[resource]
+resource_name = "ikat2_lmE"
+render_priority = 0
+shader = ExtResource("1_6pne8")
+shader_parameter/alb = ExtResource("2_3g5a5")
+shader_parameter/nrm = ExtResource("4_ve4jv")
+shader_parameter/lm = ExtResource("3_5n222")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 0.0
+shader_parameter/sky_tint = null

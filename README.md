@@ -8,3 +8,7 @@
   (16 kHz mono WAV; ду гузариш: beam 5 ва beam 10; `pip install faster-whisper`).
 
 Матнҳо бо гӯш санҷида нашудаанд.
+
+## Бозии ZARBA
+
+Дар папкаи [`game/`](game/README.md): бозии аслии 3D-тирандозӣ барои Android (Godot 4.7).

@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/decal.gdshader" id="1_kvjnq"]
+[ext_resource type="Texture2D" path="res://assets/tex/decalB_a.webp" id="2_rtfvy"]
+[ext_resource type="Texture2D" path="res://assets/map/lmE.webp" id="3_kyh20"]
+
+[resource]
+resource_name = "decalB_lmE"
+render_priority = 1
+shader = ExtResource("1_kvjnq")
+shader_parameter/alb = ExtResource("2_rtfvy")
+shader_parameter/lm = ExtResource("3_kyh20")
+shader_parameter/sun_col = null

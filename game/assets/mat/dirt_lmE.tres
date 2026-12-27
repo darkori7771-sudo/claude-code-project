@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_8uwrv"]
+[ext_resource type="Texture2D" path="res://assets/tex/dirt_a.webp" id="2_qe7p6"]
+[ext_resource type="Texture2D" path="res://assets/map/lmE.webp" id="3_y6d4o"]
+[ext_resource type="Texture2D" path="res://assets/tex/dirt_n.jpg" id="4_vlpy0"]
+
+[resource]
+resource_name = "dirt_lmE"
+render_priority = 0
+shader = ExtResource("1_8uwrv")
+shader_parameter/alb = ExtResource("2_qe7p6")
+shader_parameter/nrm = ExtResource("4_vlpy0")
+shader_parameter/lm = ExtResource("3_y6d4o")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 0.0
+shader_parameter/sky_tint = null

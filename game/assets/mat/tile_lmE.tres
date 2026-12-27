@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_hvffa"]
+[ext_resource type="Texture2D" path="res://assets/tex/tile_a.webp" id="2_c1ioh"]
+[ext_resource type="Texture2D" path="res://assets/map/lmE.webp" id="3_pkep4"]
+[ext_resource type="Texture2D" path="res://assets/tex/tile_n.jpg" id="4_gpqm4"]
+
+[resource]
+resource_name = "tile_lmE"
+render_priority = 0
+shader = ExtResource("1_hvffa")
+shader_parameter/alb = ExtResource("2_c1ioh")
+shader_parameter/nrm = ExtResource("4_gpqm4")
+shader_parameter/lm = ExtResource("3_pkep4")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 1.0
+shader_parameter/sky_tint = null

@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_wp3q0"]
+[ext_resource type="Texture2D" path="res://assets/tex/dome_a.webp" id="2_dp4im"]
+[ext_resource type="Texture2D" path="res://assets/map/lmE.webp" id="3_2vs8w"]
+[ext_resource type="Texture2D" path="res://assets/tex/dome_n.jpg" id="4_k0f01"]
+
+[resource]
+resource_name = "dome_lmE"
+render_priority = 0
+shader = ExtResource("1_wp3q0")
+shader_parameter/alb = ExtResource("2_dp4im")
+shader_parameter/nrm = ExtResource("4_k0f01")
+shader_parameter/lm = ExtResource("3_2vs8w")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 1.0
+shader_parameter/sky_tint = null

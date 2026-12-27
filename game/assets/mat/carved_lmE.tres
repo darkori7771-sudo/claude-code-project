@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_qtnwa"]
+[ext_resource type="Texture2D" path="res://assets/tex/carved_a.webp" id="2_klrky"]
+[ext_resource type="Texture2D" path="res://assets/map/lmE.webp" id="3_662lq"]
+[ext_resource type="Texture2D" path="res://assets/tex/carved_n.jpg" id="4_m2tqs"]
+
+[resource]
+resource_name = "carved_lmE"
+render_priority = 0
+shader = ExtResource("1_qtnwa")
+shader_parameter/alb = ExtResource("2_klrky")
+shader_parameter/nrm = ExtResource("4_m2tqs")
+shader_parameter/lm = ExtResource("3_662lq")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 0.0
+shader_parameter/sky_tint = null

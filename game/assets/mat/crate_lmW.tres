@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_ojf5y"]
+[ext_resource type="Texture2D" path="res://assets/tex/crate_a.webp" id="2_2pi7l"]
+[ext_resource type="Texture2D" path="res://assets/map/lmW.webp" id="3_1thw6"]
+[ext_resource type="Texture2D" path="res://assets/tex/crate_n.jpg" id="4_2prxq"]
+
+[resource]
+resource_name = "crate_lmW"
+render_priority = 0
+shader = ExtResource("1_ojf5y")
+shader_parameter/alb = ExtResource("2_2pi7l")
+shader_parameter/nrm = ExtResource("4_2prxq")
+shader_parameter/lm = ExtResource("3_1thw6")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 0.0
+shader_parameter/sky_tint = null

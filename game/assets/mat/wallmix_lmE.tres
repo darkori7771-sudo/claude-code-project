@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/static.gdshader" id="1_nn6fj"]
+[ext_resource type="Texture2D" path="res://assets/tex/wallmix_a.webp" id="2_qg7q2"]
+[ext_resource type="Texture2D" path="res://assets/map/lmE.webp" id="3_m3xat"]
+[ext_resource type="Texture2D" path="res://assets/tex/wallmix_n.jpg" id="4_4wfcr"]
+
+[resource]
+resource_name = "wallmix_lmE"
+render_priority = 0
+shader = ExtResource("1_nn6fj")
+shader_parameter/alb = ExtResource("2_qg7q2")
+shader_parameter/nrm = ExtResource("4_4wfcr")
+shader_parameter/lm = ExtResource("3_m3xat")
+shader_parameter/bump = 1.0
+shader_parameter/gloss = 0.0
+shader_parameter/sky_tint = null

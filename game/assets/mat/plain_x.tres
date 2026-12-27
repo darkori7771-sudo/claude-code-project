@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/vlit.gdshader" id="1_v05rp"]
+
+[resource]
+resource_name = "plain_x"
+render_priority = 0
+shader = ExtResource("1_v05rp")
+shader_parameter/has_tex = 0.0
