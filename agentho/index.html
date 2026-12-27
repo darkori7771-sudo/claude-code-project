@@ -79,7 +79,7 @@ main{flex:1;width:100%}
 /* ---------- numbers ---------- */
 .ig{display:grid;gap:30px;margin-top:20px}
 .igtop{background:#a5133f;color:#fff;border-radius:20px;padding:20px;display:grid;gap:14px;align-content:start}
-.igtop strong{font:800 clamp(44px,11vw,68px)/1 var(--d);display:block}
+.igtop strong{font:800 clamp(44px,11vw,68px)/1 var(--d);display:block;overflow-wrap:anywhere}
 .igtop input{background:rgba(0,0,0,.24);border-color:rgba(255,255,255,.35)}
 .igtop ::placeholder{color:#ffd3df}
 .igtop .btn{background:#fff;color:#121212}
@@ -171,7 +171,7 @@ video{transform:scaleX(-1);background:#232327}
 .log li.now{color:var(--ink);font-size:18px}
 .log li a{display:inline-block;margin-inline-end:12px;padding:4px 0}
 .log li .btn{margin-top:6px}
-.chips{display:flex;gap:8px;overflow-x:auto;flex:none;padding:2px 0;scrollbar-width:none}
+.chips{display:flex;gap:8px;overflow-x:auto;flex:none;padding:2px 64px 2px 0;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chips button{flex:none;min-height:44px;padding:0 15px;border-radius:22px;background:var(--s2);font-size:15px;font-weight:500;white-space:nowrap}
 .chips button:hover{background:#36363a}
@@ -353,6 +353,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const same = (a, b) => a === b || (a && b && typeof a === 'object' && typeof b === 'object' && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => same(a[k], b[k])));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const fmt = n => n == null || n === '' ? '' : Number(n).toLocaleString('ru-RU').replace(/[\s\u00a0\u202f]/g, '\u00a0');
+const dig = s => String(s).replace(/(?<![\d.,+])\d{5,9}(?![\d.,]*\d)/g, m => fmt(m));      // long figures with spaces: 108 133
 const LOOK = { a: 'а', c: 'с', e: 'е', o: 'о', p: 'р', x: 'х', y: 'у', A: 'А', B: 'В', C: 'С', E: 'Е', H: 'Н', K: 'К', M: 'М', O: 'О', P: 'Р', T: 'Т', X: 'Х' };
 const cyr = s => s.replace(/\p{L}+/gu, w => /[а-яёғӣқӯҳҷ]/i.test(w) && /[a-z]/i.test(w) ? w.replace(/[a-z]/gi, c => LOOK[c] || c) : w);
 const str = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -434,7 +435,7 @@ function weave(cv, a, o = {}) {
   const step = Math.max(2.2, R / 17);
   at.forEach(([cx, cy], q) => {
     if (q > 2 && !big) return;                                // small tiles: one column, the left side stays free for the name
-    if (big && !solo && q > 2 && q < 5 && w < 520) return;
+    if (big && !solo && q > 2 && q < 5 && cx - R < Math.min(w * .74, 420) + 34) return;      // the left ones only where no text stands
     P.r.forEach((col, k) => {
       const s = [1, .8, .59, .38, .19][k], W = R * s; g.fillStyle = col;
       for (let x = -W + step / 2, i = 0; x < W; x += step, i++) {
@@ -465,7 +466,7 @@ const paint = { profile: () => { drawHome(); drawSetup(); }, numbers: () => { dr
 async function openStore() {
   const [db, user] = await Promise.all([cap.db, cap.user]); const id = db && user ? await user.id() : null;
   if (!db || !id) {
-    for (const k of KEYS) { const v = LS.get(k); if (v) S[k] = { ...clone(DEF[k]), ...v }; DB.seen[k] = true; }
+    for (const k of KEYS) { const v = LS.get(k); if (v) S[k] = { ...clone(DEF[k]), ...v }; DB.seen[k] = true; } mend(S.ig);
     S.reports = LS.get('reports') || []; DB.state = 'local'; Object.values(paint).forEach(f => f()); return;
   }
   DB.col = db.collection('data/users/' + id); DB.rep = DB.col.doc('lists').collection('reports');
@@ -475,7 +476,7 @@ async function openStore() {
   for (const k of KEYS) DB.col.doc(k).onSnapshot(s => {
     if (!s.metadata.fromCache) { DB.seen[k] = true; ok(); }
     if (s.metadata.hasPendingWrites || DB.pend[k] || DB.busy[k] || !s.exists) return;
-    const got = { ...clone(DEF[k]), ...clone(s.data()) }; if (same(got, S[k])) return; S[k] = got; paint[k]();
+    const got = { ...clone(DEF[k]), ...clone(s.data()) }; if (k === 'ig') mend(got); if (same(got, S[k])) return; S[k] = got; paint[k]();
   }, lost);
   DB.rep.orderBy('at', 'desc').limit(60).onSnapshot(q => { S.reports = q.docs.map(d => ({ sec: 0, sum: '', next: '', points: [], lines: [], tasks: [], notes: [], sets: [], src: [], ...clone(d.data()), id: d.id })); paint.reports(); }, lost);
 }
@@ -577,14 +578,18 @@ function drawIg() {
 const handle = s => String(s).trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').split(/[/?#\s]/)[0].replace(/[^\w.]/g, '').slice(0, 30);
 // the connector answers with the page as text: "60,984 followers · 6 following", then one line per post
 function readIg(md) {
-  const n = s => s ? Number(s.replace(/[^\d]/g, '')) : null, F = md.match(/([\d.,\s]+)\s+followers/i); if (!F) return null;
+  const n = m => !m ? null : m[2] ? Math.round(parseFloat(m[1].replace(',', '.')) * { K: 1e3, M: 1e6 }[m[2].toUpperCase()]) : Number(m[1].replace(/\D/g, ''));
+  const NUM = '(\\d{1,3}(?:[.,]\\d{3})+|\\d+(?:[.,]\\d+)?)\\s?([KM])?\\s+(?:', F = n(md.match(new RegExp(NUM + 'followers)', 'i'))); if (F == null || F > MOST) return null;      // one number only: a phone number may stand right before it
   const posts = []; for (const line of md.split('\n')) {
     const m = line.match(/^\s*-\s+\[(.*)\]\((https:\/\/[^)\s]+)\)\s+·\s+(\d{4}-\d\d-\d\d)(.*)$/); if (!m) continue;
-    const k = w => n((m[4].match(new RegExp('([\\d,.]+)\\s+(?:' + w + ')', 'i')) || [])[1]);
+    const k = w => n(m[4].match(new RegExp(NUM + w + ')', 'i')));
     posts.push({ u: m[2], d: m[3], t: /^untitled post$/i.test(m[1]) ? '' : str(m[1], 130), v: k('views|plays'), l: k('likes'), c: k('comments') });
   }
-  return { followers: n(F[1]), posts: posts.sort((a, b) => b.d.localeCompare(a.d)) };
+  return { followers: F, posts: posts.sort((a, b) => b.d.localeCompare(a.d)) };
 }
+// earlier versions could read the phone number and the followers as one figure: put the last true one back
+const MOST = 1e9;
+function mend(g) { g.hist = (g.hist || []).filter(x => x.n < MOST); if (g.followers > MOST) g.followers = g.hist.at(-1)?.n ?? null; return g; }
 const payload = r => { let p = r?.payload; if (p === undefined) p = r?.content?.find(b => b.type === 'text')?.text; if (typeof p === 'string') { try { p = JSON.parse(p); } catch {} } return p; };
 const MCPERR = { server_not_connected: s => `${s} ба Claude пайваст нест: Settings, Connectors.`, needs_reauth: s => `${s}-ро дар Settings, Connectors аз нав пайваст кунед.`, approval_required: () => 'Иҷозат дода нашуд.', not_in_manifest: s => `${s} барои ин саҳифа иҷозат надорад.`, blocked_by_policy: s => `${s} дар ин ҷо дастрас нест.`, rate_limited: () => 'Хеле тез-тез. Баъди як дақиқа боз кӯшиш кунед.' };
 const mcpMsg = (e, s) => (MCPERR[e?.code] || (() => `${s} ҷавоб надод. Баъдтар боз кӯшиш кунед.`))(s);
@@ -594,9 +599,10 @@ async function igRefresh(quiet) {
     const m = await within(cap.mcp, 12000); if (!m) throw { code: 'none' };
     const r = await m.callTool('Firecrawl', 'firecrawl_scrape', { url: `https://www.instagram.com/${S.ig.handle}/`, objective: 'Read public profile figures of my own Instagram page for my team report', formats: ['markdown'], domainTools: false, toolDetail: 'compact' });
     const p = payload(r), got = readIg(typeof p === 'string' ? p : p?.markdown || p?.data?.markdown || ''); if (!got) throw { code: 'empty' };
+    if (S.ig.followers > 500 && (got.followers > S.ig.followers * 20 || got.followers * 20 < S.ig.followers)) throw { code: 'odd' };      // a figure this different is a misread page, not growth
     const now = Date.now(), H = (S.ig.hist || []).filter(x => now - x.at < 90 * 864e5); if (!H.length || now - H.at(-1).at > 36e5) H.push({ at: now, n: got.followers });
     Object.assign(S.ig, got, { at: now, hist: H.slice(-120) }); save('ig'); if (!quiet) toast('Рақамҳои Instagram нав шуданд');
-  } catch (e) { if (!quiet) toast(e.code === 'none' ? 'Дар ин ҷо гирифтан намешавад: саҳифаро дар claude.ai кушоед.' : e.code === 'empty' ? 'Саҳифа ёфт нашуд. Номашро санҷед.' : mcpMsg(e, 'Firecrawl')); }
+  } catch (e) { if (!quiet) toast(e.code === 'none' ? 'Дар ин ҷо гирифтан намешавад: саҳифаро дар claude.ai кушоед.' : e.code === 'empty' ? 'Саҳифа ёфт нашуд. Номашро санҷед.' : e.code === 'odd' ? 'Рақами нав шубҳанок баромад, рақами пештара монд.' : mcpMsg(e, 'Firecrawl')); }
   finally { igBusy = false; if (document.activeElement?.id === 'igHandle') document.activeElement.blur(); paint.ig(); }
 }
 
@@ -800,7 +806,7 @@ function act(j) {                                               // one object fr
   if (j.do === 'task') { const again = str(j.text, 140).toLowerCase(); if (S.tasks.items.some(t => !t.done && t.text.toLowerCase() === again)) return true; const t = addTask(str(j.text, 140), j.a === 'boss' ? 'Шумо' : nameOf(j.a)); if (t) { C.tasks.push(t); toast('Вазифа навишта шуд: ' + t.text); } return !!t; }
   if (j.do === 'note') { const t = cyr(String(j.text ?? '').trim().slice(0, 6000)); if (!t) return false; const x = { a: j.a, t: str(j.title, 60) || 'Матн', x: t }; C.notes.push(x); C.after.push(() => notice('Матн тайёр: ' + x.t, 'Кушодан', () => openNote(x))); return true; }
   if (!ag(j.a) || !str(j.say, 400)) return false; const k = j.card && typeof j.card === 'object' ? j.card : null;
-  const l = { a: j.a, say: cyr(str(j.say, 400)), card: k && { t: str(k.t, 40), big: str(k.big, 12), u: str(k.u, 18), rows: (Array.isArray(k.rows) ? k.rows : []).filter(Array.isArray).slice(0, 3).map(r => [str(r[0], 26), str(r[1], 16)]) } };
+  const l = { a: j.a, say: dig(cyr(str(j.say, 400))), card: k && { t: str(k.t, 40), big: dig(str(k.big, 12)), u: str(k.u, 18), rows: (Array.isArray(k.rows) ? k.rows : []).filter(Array.isArray).slice(0, 3).map(r => [str(r[0], 26), dig(str(r[1], 16))]) } };
   C.log.push({ a: l.a, say: l.say, card: l.card }); C.queue.push(l); if (!C.mute) (S.profile.voice === 'tj' ? toBatch : S.profile.voice === 'cl' ? toClaude : () => {})(l); pump(); return true;
 }
 const openNote = x => openDlg(h('h2', {}, x.t), h('pre', {}, x.x), h('div', { class: 'row' }, h('button', { class: 'btn white', onclick: () => { dlg.close(); copy(x.x); } }, ic('copy'), 'Нусха гирифтан'), h('button', { class: 'btn', onclick: () => dlg.close() }, 'Пӯшидан')));
