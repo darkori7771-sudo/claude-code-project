@@ -9,6 +9,8 @@ import { RATE } from "./vad.ts";
 export const TTS_MODEL = "eleven_v4_turbo";
 export const STT_LIVE = "scribe_v3_live";
 export const STT_BATCH = "scribe_v3";
+/** "George": the clearest Tajik of the male voices measured (README). Used when the owner has not chosen one. */
+const PREFERRED_VOICE = "JBFqnCBsd6RMkjVDRZzb";
 const TTS_RATE = 24000;
 
 export interface Voice { id: string; name: string; gender: string; description: string; preview: string | null }
@@ -81,11 +83,11 @@ export class ElevenLabs implements SpeechProvider {
     }));
   }
 
-  /** The configured voice, or the first male voice in the account. */
+  /** The configured voice, else the measured best, else the first male voice in the account. */
   async resolveVoice(): Promise<string> {
     if (this.opts.voiceId) return this.opts.voiceId;
     const all = await this.voices();
-    const pick = all.find((v) => v.gender === "male") ?? all[0];
+    const pick = all.find((v) => v.id === PREFERRED_VOICE) ?? all.find((v) => v.gender === "male") ?? all[0];
     if (!pick) throw new UserError("no_voice", "The ElevenLabs account has no voices. Add one from the Voice Library");
     return (this.opts.voiceId = pick.id);
   }

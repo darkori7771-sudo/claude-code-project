@@ -48,7 +48,8 @@ docker compose -f deploy/docker-compose.yml logs jarvis   # код запуск�
 
 | Синтез | WER | CER | Фраз |
 |---|---|---|---|
-| ElevenLabs `eleven_v4_turbo`, голос Daniel | **15,0 %** | 2,8 % | 15 |
+| ElevenLabs `eleven_v4_turbo`, голос George (по умолчанию) | **7,7 %** | 1,3 % | 15 |
+| ElevenLabs `eleven_v4_turbo`, голос Daniel | 15,0 % | 2,8 % | 15 |
 | Локально, Meta MMS-TTS | 27,2 % | 5,5 % | 53 |
 
 Что эти цифры не говорят:
