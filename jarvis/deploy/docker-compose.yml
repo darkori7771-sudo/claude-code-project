@@ -1,0 +1,32 @@
+# docker compose -f deploy/docker-compose.yml up -d                     TajJarvis + HTTPS
+# docker compose -f deploy/docker-compose.yml --profile n8n up -d       + n8n
+# docker compose -f deploy/docker-compose.yml --profile speech up -d    + local Tajik speech (about 6 GB RAM)
+name: tajjarvis
+services:
+  jarvis:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    restart: unless-stopped
+    env_file: [{ path: ../.env, required: false }]
+    environment:
+      JARVIS_HOST: 0.0.0.0
+      JARVIS_DATA_DIR: /data
+      JARVIS_PUBLIC_URL: https://${JARVIS_DOMAIN:?set JARVIS_DOMAIN, e.g. jarvis.example.com}
+    volumes: [jarvis-data:/data]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${JARVIS_DOMAIN} --to jarvis:8787
+    ports: ["80:80", "443:443"]
+    volumes: [caddy-data:/data]
+  n8n:
+    image: n8nio/n8n
+    profiles: [n8n]
+    restart: unless-stopped
+    ports: ["127.0.0.1:5678:5678"]
+    volumes: [n8n-data:/home/node/.n8n]
+  speech:
+    build: { context: .., dockerfile: deploy/speech.Dockerfile }
+    profiles: [speech]
+    restart: unless-stopped
+    volumes: [speech-models:/models]
+volumes: { jarvis-data: , caddy-data: , n8n-data: , speech-models: }

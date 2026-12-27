@@ -36,7 +36,7 @@ test("language guess", () => {
 });
 
 test("wake word in the spellings recognisers produce", () => {
-  for (const s of ["Ҷарвис", "Джарвис", "Жарвис", "чарвис", "Jarvis", "Ҷервис", "ҷарвиз", "Джарвиз", "ҷарвес"]) assert.equal(matchWake(`${s}, соат чанд?`), "соат чанд?", s);
+  for (const s of ["Ҷарвис", "Джарвис", "Жарвис", "чарвис", "Jarvis", "Ҷервис", "ҷарвиз", "Джарвиз", "ҷарвес", "ҷарлис"]) assert.equal(matchWake(`${s}, соат чанд?`), "соат чанд?", s);
   assert.equal(matchWake("Ҷарвис!"), "");
   assert.equal(matchWake("салом Ҷарвис обу ҳаво чӣ хел"), "салом обу ҳаво чӣ хел");
   for (const s of ["салом, чӣ хел", "чор нафар омад", "сервис хуб аст", "дар хизмат", "чарх зад"]) assert.equal(matchWake(s), null, s);
@@ -63,6 +63,7 @@ test("consent needs an unambiguous whole answer", () => {
 test("stop commands and echo", () => {
   assert.ok(isStopCommand("Бас кун!"));
   assert.ok(isStopCommand("Ҷарвис, ист"));
+  assert.ok(isStopCommand("Баскун.")); // real Scribe output
   assert.ok(!isStopCommand("бас, акнун дигар чизро гӯй"));
   const spoken = "Имрӯз дар Душанбе ҳаво гарм аст, то сӣ дараҷа.";
   assert.ok(isEcho("имруз дар душанбе хаво гарм", spoken));

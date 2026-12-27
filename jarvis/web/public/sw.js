@@ -2,7 +2,7 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
-  const n = e.data ? e.data.json() : { title: "JARVIS", body: "" };
+  const n = e.data ? e.data.json() : { title: "TajJarvis", body: "" };
   e.waitUntil(self.registration.showNotification(n.title, { body: n.body, tag: n.tag, icon: "/icon-192.png", badge: "/icon-192.png", requireInteraction: true }));
 });
 self.addEventListener("notificationclick", (e) => {

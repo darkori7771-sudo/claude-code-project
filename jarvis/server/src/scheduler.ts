@@ -69,7 +69,7 @@ export class Scheduler {
         // Advance first: a crash while sending must not repeat the reminder forever.
         this.db.run("UPDATE reminders SET status=?, due_at=?, last_fired_at=? WHERE id=?", next ? "pending" : "fired", next?.toISOString() ?? r.due_at, at.toISOString(), r.id);
         const open = this.broadcast({ type: "reminder", id: r.id, text: r.text, due_at: r.due_at });
-        const pushed = await this.push.send({ title: "JARVIS", body: r.text, tag: `reminder-${r.id}` });
+        const pushed = await this.push.send({ title: "TajJarvis", body: r.text, tag: `reminder-${r.id}` });
         this.db.run("UPDATE reminders SET delivery=? WHERE id=?", open + pushed ? `app:${open} push:${pushed}` : "missed", r.id);
       }
     } catch (e) {

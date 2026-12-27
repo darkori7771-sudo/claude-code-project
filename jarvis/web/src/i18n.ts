@@ -68,10 +68,16 @@ export const errText = (code: string, fallback: string): string => E[code]?.[IDX
 export const toolText = (name: string): string => TOOL[name]?.[IDX[ui]] ?? name;
 
 const MONTHS_TG = ["январ", "феврал", "март", "апрел", "май", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр"];
+let zone: string | undefined;
+export const setZone = (z: string) => { zone = z; };
+/** Calendar day in the owner's time zone, YYYY-MM-DD. */
+export const localDay = (d = new Date()): string => d.toLocaleDateString("en-CA", { timeZone: zone });
 /** Browsers often lack Tajik month names, so Tajik dates are built here. */
 export function formatDate(iso: string, withTime = false): string {
   const d = iso.length === 10 ? new Date(`${iso}T12:00`) : new Date(iso);
-  const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  const date = ui === "tg" ? `${d.getDate()} ${MONTHS_TG[d.getMonth()]}` : new Intl.DateTimeFormat(ui, { day: "numeric", month: "long" }).format(d);
+  const timeZone = iso.length === 10 ? undefined : zone;
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone });
+  const [, mo, day] = d.toLocaleDateString("en-CA", { timeZone }).split("-").map(Number) as [number, number, number];
+  const date = ui === "tg" ? `${day} ${MONTHS_TG[mo - 1]}` : new Intl.DateTimeFormat(ui, { day: "numeric", month: "long", timeZone }).format(d);
   return withTime ? `${date}, ${time}` : date;
 }

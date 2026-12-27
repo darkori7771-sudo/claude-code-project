@@ -15,7 +15,7 @@ function validate(body: any): string | null {
   const ids = new Set<string>();
   let open: string[] = [];
   for (const [i, m] of body.messages.entries()) {
-    const results = m.content.filter((b: any) => b.type === "tool_result").map((b: any) => b.tool_use_id);
+    const results = (Array.isArray(m.content) ? m.content : (m.content = [{ type: "text", text: m.content }])).filter((b: any) => b.type === "tool_result").map((b: any) => b.tool_use_id);
     if (open.length && (m.role !== "user" || open.some((id) => !results.includes(id)))) return `messages.${i}: tool_use without tool_result`;
     if (results.some((id: string) => !ids.has(id))) return `messages.${i}: unexpected tool_result`;
     open = m.role === "assistant" ? m.content.filter((b: any) => b.type === "tool_use").map((b: any) => b.id) : [];
@@ -45,6 +45,10 @@ export async function claudeStub(script: (body: any, n: number) => Reply) {
     }
     requests.push({ ...body, betaHeader: req.headers["anthropic-beta"] });
     const r = script(body, requests.length);
+    if (!body.stream) {
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ id: "msg_x", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text: r.text, citations: null }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }));
+    }
     res.writeHead(200, { "content-type": "text/event-stream" });
     const ev = (type: string, d: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);
     ev("message_start", { message: { id: `msg_${requests.length}`, type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } });

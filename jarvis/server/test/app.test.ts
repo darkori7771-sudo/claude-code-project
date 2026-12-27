@@ -290,6 +290,21 @@ describe("voice", () => {
     assert.equal(claude.requests[0].messages[0].content[1].text, "соат чанд шуд?");
   });
 
+  test("Persian-script recognition is understood, and shown to the owner in Cyrillic", async () => {
+    const { base, cookie, claude, eleven, api } = await start((b) => ({ text: b.model.includes("haiku") ? "Соат чанд шуд?" : "Соат нӯҳ." }), { eleven: true });
+    const c = await Client.open(base, cookie);
+    c.send({ type: "mic_on" });
+    await c.wait((e) => e.type === "state" && e.state === "listening");
+    await new Promise((r) => setTimeout(r, 100));
+    eleven.commit("جارویس، ساعت چند شد؟");
+    assert.equal((await c.wait((e) => e.type === "user_text")).text, "Соат чанд шуд?");
+    await c.wait((e) => e.type === "audio_end");
+    assert.equal(claude.requests.find((r) => r.model.includes("opus")).messages[0].content[1].text, "ساعت چند شد؟", "Claude gets what was recognised, unaltered");
+    const [conv] = (await api("GET", "/api/conversations")).body;
+    assert.equal(conv.title, "Соат чанд шуд?");
+    assert.equal((await api("GET", `/api/conversations/${conv.id}`)).body[0].text, "Соат чанд шуд?");
+  });
+
   test("a spoken yes approves, anything unclear does not", async () => {
     const hook = await hookStub();
     cleanups.push(hook.close);

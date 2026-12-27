@@ -185,7 +185,7 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
     return { ok: true };
   });
   app.post("/api/push/unsubscribe", async (req) => { push.unsubscribe(z.object({ endpoint: z.string() }).parse(req.body).endpoint); return { ok: true }; });
-  app.post("/api/push/test", async () => ({ delivered: await push.send({ title: "JARVIS", body: "Огоҳиномаҳо кор мекунанд.", tag: "test" }) }));
+  app.post("/api/push/test", async () => ({ delivered: await push.send({ title: "TajJarvis", body: "Огоҳиномаҳо кор мекунанд.", tag: "test" }) }));
 
   // --- conversations -----------------------------------------------------------
   app.get("/api/conversations", async (req) => {

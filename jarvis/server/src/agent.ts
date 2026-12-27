@@ -4,6 +4,7 @@ import type { AttachmentStore } from "./files.ts";
 import { now } from "./db.ts";
 import { buildSystem, turnContext } from "./prompt.ts";
 import type { Settings } from "./settings.ts";
+import { isPersianScript } from "./speech/text.ts";
 import { type ConfirmRequest, type Services, runTool, toolDefinitions } from "./tools.ts";
 
 type Beta = Anthropic.Beta.BetaMessageParam;
@@ -23,7 +24,8 @@ export interface Display {
 export type AgentEvent =
   | { type: "delta"; text: string }
   | { type: "tool"; name: string; state: "start" | "done" | "error" }
-  | { type: "sources"; sources: Source[] };
+  | { type: "sources"; sources: Source[] }
+  | { type: "user_text"; from: string; text: string };
 
 /** An error whose message is safe and useful to show to the owner. `code` is translated by the UI. */
 export class UserError extends Error {
@@ -50,10 +52,31 @@ export class Agent {
     return id;
   }
 
-  private append(conv: string, role: "user" | "assistant", content: StoredBlock[], display: Display | null): void {
-    this.s.db.run("INSERT INTO messages(conversation_id,role,content,display,created_at) VALUES(?,?,?,?,?)",
+  private append(conv: string, role: "user" | "assistant", content: StoredBlock[], display: Display | null): number {
+    const { id } = this.s.db.run("INSERT INTO messages(conversation_id,role,content,display,created_at) VALUES(?,?,?,?,?)",
       conv, role, JSON.stringify(content), display && JSON.stringify(display), now());
     this.s.db.run("UPDATE conversations SET updated_at=? WHERE id=?", now(), conv);
+    return id;
+  }
+
+  /**
+   * Speech recognition occasionally writes Tajik in Persian script. The model reads that fine; the owner may not.
+   * Only the on-screen text changes: the transcript sent to Claude stays as it was.
+   */
+  private async showInCyrillic(client: Anthropic, conv: string, id: number, text: string, emit: (e: AgentEvent) => void): Promise<void> {
+    try {
+      const m = await client.messages.create({
+        model: "claude-haiku-5-5", max_tokens: 4000, thinking: { type: "adaptive" }, output_config: { effort: "low" },
+        system: "The user message is Tajik speech that a recogniser wrote in Persian script. Rewrite it in standard Tajik Cyrillic (ғ ӣ қ ӯ ҳ ҷ), word for word. Do not translate, answer or explain. Output only the rewritten text.",
+        messages: [{ role: "user", content: text }],
+      });
+      const out = m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
+      if (m.stop_reason !== "end_turn" || !out || isPersianScript(out)) return;
+      const row = this.s.db.get<{ display: string }>("SELECT display FROM messages WHERE id=?", id);
+      if (row) this.s.db.run("UPDATE messages SET display=? WHERE id=?", JSON.stringify({ ...JSON.parse(row.display), text: out }), id);
+      this.s.db.run("UPDATE conversations SET title=? WHERE id=? AND title=?", out.slice(0, 80), conv, text.slice(0, 80));
+      emit({ type: "user_text", from: text, text: out });
+    } catch { /* cosmetic: the original stays on screen */ }
   }
 
   /** The transcript is append-only. Nothing already sent is ever rewritten or trimmed. */
@@ -93,12 +116,14 @@ export class Agent {
     const wasInterrupted = !!last && !!(JSON.parse(last.display) as Display).interrupted;
     this.repair(conv);
     const atts = (opts.attachments ?? []).map((id) => this.files.info(id));
-    this.append(conv, "user", [
+    const messageId = this.append(conv, "user", [
       { type: "text", text: turnContext(settings, channel, wasInterrupted) },
       ...atts.map((a) => ({ type: "attachment" as const, id: a.id })),
       ...(opts.text ? [{ type: "text" as const, text: opts.text }] : []),
     ], { text: opts.text, channel, ...(atts.length ? { attachments: atts } : {}) });
     if (!row.title) this.s.db.run("UPDATE conversations SET title=? WHERE id=?", (opts.text || atts[0]?.name || "…").slice(0, 80), conv);
+
+    if (isPersianScript(opts.text)) void this.showInCyrillic(client, conv, messageId, opts.text, emit);
 
     let container: string | null = row.container_id;
     let compaction = !!row.compaction || row.last_input_tokens > COMPACT_AFTER;
