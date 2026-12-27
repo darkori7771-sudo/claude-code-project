@@ -2,13 +2,13 @@ class_name Soldier
 extends Node3D
 # Third-person body: animation blending, aim, weapon in hands.
 class AimMod extends SkeletonModifier3D:
-	var pitch := 0.0; var twist := 0.0; var recoil := 0.0; var on := true; var b1 := -1; var b2 := -1; var b3 := -1
+	var pitch := 0.0; var twist := 0.0; var recoil := 0.0; var jolt := Vector3.ZERO; var on := true; var b1 := -1; var b2 := -1; var b3 := -1
 	func _process_modification_with_delta(_d: float) -> void: _run()
 	func _run() -> void:
 		var sk := get_skeleton(); if sk == null or not on: return
 		if b1 < 0: b1 = sk.find_bone("spine"); b2 = sk.find_bone("chest"); b3 = sk.find_bone("head")
-		for b in [b1, b2]: var g := sk.get_bone_global_pose(b); var r := Basis(Vector3.UP, twist * 0.5) * Basis(Vector3.RIGHT, pitch * 0.5 + recoil * 0.4); g.basis = r * g.basis; sk.set_bone_global_pose(b, g)
-var body: Node3D; var sk: Skeleton3D; var ap: AnimationPlayer; var tree: AnimationTree; var aim: AimMod; var hold: BoneAttachment3D; var gun: Node3D; var gun_id := ""; var ms: Array[MeshInstance3D] = []; var gms: Array[MeshInstance3D] = []; var muzzle := Vector3(0, 0.02, -0.55); var state := ""; var tr: AnimationNodeTransition; var phase := 0.0; var legs := 0.0; var dead := false; var vis: VisibleOnScreenNotifier3D; var bombm: Node3D; var blob: MeshInstance3D; var loose: RigidBody3D; static var bm: ShaderMaterial
+		for b in [b1, b2]: var g := sk.get_bone_global_pose(b); var r := Basis(Vector3.UP, twist * 0.5 + jolt.y * 0.5) * Basis(Vector3.RIGHT, pitch * 0.5 + recoil * 0.4 + jolt.x * 0.5) * Basis(Vector3.BACK, jolt.z * 0.5); g.basis = r * g.basis; sk.set_bone_global_pose(b, g)
+var body: Node3D; var sk: Skeleton3D; var ap: AnimationPlayer; var tree: AnimationTree; var aim: AimMod; var hold: BoneAttachment3D; var gun: Node3D; var gun_id := ""; var ms: Array[MeshInstance3D] = []; var gms: Array[MeshInstance3D] = []; var muzzle := Vector3(0, 0.02, -0.55); var state := ""; var tr: AnimationNodeTransition; var phase := 0.0; var jv := Vector3.ZERO; var legs := 0.0; var dead := false; var vis: VisibleOnScreenNotifier3D; var bombm: Node3D; var blob: MeshInstance3D; var loose: RigidBody3D; static var bm: ShaderMaterial
 static func _blob_mat() -> ShaderMaterial:
 	if bm == null: bm = ShaderMaterial.new(); bm.shader = load("res://shaders/blob.gdshader")
 	return bm
@@ -60,11 +60,15 @@ func move(v: Vector3, crouch: float, on_floor: bool, face: float, dt: float, ale
 		elif absf(a) > 2.2: go("run_b", maxf(sp / 3.3, 0.6)); want = -wrapf(a + PI, -PI, PI)
 		elif a > 0: go("run_r", maxf(sp / 4.2, 0.6)); want = -(a - PI / 2)
 		else: go("run_l", maxf(sp / 4.2, 0.6)); want = -(a + PI / 2)
+	jv += (-aim.jolt * 230.0 - jv * 17.0) * minf(dt, 0.03); aim.jolt += jv * minf(dt, 0.03)
 	legs = lerpf(legs, want, 1.0 - exp(-dt * 10.0)); body.rotation.y = legs; aim.twist = lerpf(aim.twist, 0.0 if state == "sprint" else -legs, 1.0 - exp(-dt * 12.0)); aim.recoil = move_toward(aim.recoil, 0.0, dt * 1.2)
 	if not STRIKE.has(state) or not tree.active: return false
 	var len: float = tree.get("parameters/%s/current_length" % state); var ph := fposmod(float(tree.get("parameters/%s/current_position" % state)) / maxf(len, 0.01), 1.0); var hit := false
 	for s in [STRIKE[state].x, STRIKE[state].y]: if (phase < s and ph >= s) or (ph < phase and (s <= ph or s > phase)): hit = true
 	phase = ph; return hit and sp > 1.0
+func flinch(shot: Vector3, power: float) -> void:
+	"""the bullet pushes the chest; the body swings back like on a spring"""
+	var d := global_transform.basis.orthonormalized().inverse() * shot; jv += Vector3(d.z * 5.2, randf_range(-1.6, 1.6), -d.x * 4.4) * clampf(power, 0.35, 1.3)
 func die(shot: Vector3, v: Vector3, head: bool, low: bool, ar) -> void:
 	"""shot: flight of the bullet, v: own velocity. Chooses a fall that has room, lets the body slide a little and rest on the real floor"""
 	var b := global_transform.basis.orthonormalized(); var d := b.inverse() * shot; var m := b.inverse() * v; var sp := Vector2(m.x, m.z).length(); var ahead := sp > 3.0 and absf(atan2(m.x, -m.z)) < 0.95; var want: Array[String] = []
@@ -87,7 +91,7 @@ func die(shot: Vector3, v: Vector3, head: bool, low: bool, ar) -> void:
 	if off != Vector3.ZERO: tw.tween_property(body, "position:x", l.x, 0.55).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD); tw.tween_property(body, "position:z", l.z, 0.55).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	if absf(dy) > 0.02: tw.tween_property(body, "position:y", dy, hit * 0.7).set_delay(hit * 0.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	var snd := global_position + end; tw.tween_callback(func() -> void: ar.snd("fall%d" % (randi() % 4), snd, -3.0, 4.5)).set_delay(hit * 0.92); if gun_id != "kord": tw.tween_callback(func() -> void: ar.snd("gun_drop", snd, -7.0, 4.0)).set_delay(0.55)
-	blob.visible = false; dead = true; aim.on = false; tree.set("parameters/os/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT); get_tree().create_timer(0.09).timeout.connect(_drop)
+	blob.visible = false; dead = true; aim.jolt = Vector3.ZERO; jv = Vector3.ZERO; aim.on = false; tree.set("parameters/os/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT); get_tree().create_timer(0.09).timeout.connect(_drop)
 func _drop() -> void:
 	"""the weapon slips out of the dying hands and lands by itself"""
 	if not dead or gun == null or is_instance_valid(loose): return

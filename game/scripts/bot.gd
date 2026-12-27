@@ -42,7 +42,10 @@ func _see(dt: float) -> void:
 	if foe: foe_t += dt; if not foe.alive: foe = null
 func hear(p: Vector3) -> void:
 	if foe == null and global_position.distance_to(p) < 26.0: heard = p; heard_t = 2.2
-func on_hurt(from: Actor, _d: float) -> void:
+func on_hurt(from: Actor, d: float) -> void:
+	if from and from != self:
+		sol.flinch((global_position - from.global_position).normalized(), d / 34.0)
+		if from == ar.player: Sfx.at("hit_body%d" % (randi() % 3), chest_p(), -9.0, randf_range(0.9, 1.1), 6.0)
 	if from and from != self and (foe == null or lost_t > 0.3): heard = from.global_position; heard_t = 2.5; if randf() < 0.55 + skill * 0.4: look = atan2(-(from.global_position.x - global_position.x), -(from.global_position.z - global_position.z)); look_t = 1.2
 func _think(dt: float) -> void:
 	if hp < 45.0 and foe == null and meds > 0 and use_t <= 0.0 and ar.now - last_hurt > 1.5: use_med()
