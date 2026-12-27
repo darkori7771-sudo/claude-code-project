@@ -5,6 +5,8 @@ const PALM := {"rifle": Vector3(0.0069, -0.0903, 0.0706), "palang": Vector3(-0.0
 const MAG_REF := Vector3(0, -0.110, 0)                # the hand "mag" holds a box whose lower end is here
 # where the lower end of the magazine is, and how far it leans forward
 const GRAB := {"barq": [Vector3(0, -0.156, -0.055), 0.28], "sher": [Vector3(0, -0.154, -0.085), 0.62], "mor": [Vector3(0, -0.172, -0.036), 0.09], "uqob": [Vector3(0, -0.086, -0.057), 0.0], "palang": [Vector3(0, -0.150, 0.106), -0.27], "tufon": [Vector3(0, -0.078, -0.060), 0.0]}
+# turns the palm-up hand of the magazine into a hand laid flat on the left side of the receiver: fingers forward, thumb up, elbow still low
+static var SLAP := (Basis(Vector3(0.10, 0.70, -0.70), Vector3(0.995, -0.07, 0.07), Vector3(0, -0.70, -0.70)).orthonormalized() * Basis(Vector3(0.84, 0, -0.54), Vector3(0, 1, 0), Vector3(0.54, 0, 0.84)).orthonormalized().inverse()).get_rotation_quaternion()
 var pl: Player; var gun: Node3D; var id := ""; var hr: Node3D; var hl: Node3D; var hm: Node3D; var arms: Node3D; var pivot := Node3D.new(); var fix := Node3D.new(); var mag: Node3D; var bolt: Node3D; var ms: Array[MeshInstance3D] = []; var aim_y := 0.05; var muz := Vector3(0, 0, -0.5); var grab := Transform3D()
 var sway := Vector2.ZERO; var bob := 0.0; var bobk := 0.0; var kick := 0.0; var kickv := 0.0; var kr := Vector2.ZERO; var ads := 0.0; var t := 0.0; var pump := 9.0; var nade: Node3D; var nade_t := 9.0; var bomb: Node3D; var thr := Node3D.new(); var medr := Node3D.new(); var plant := Node3D.new(); var typ: Node3D; var bomb_on := false; var low := 0.0; var slash := 9.0; var slash_k := 0; var snd := 0; var snd2 := -1; var insp := 9.0
 func _ready() -> void:
@@ -87,7 +89,7 @@ func tick(dt: float) -> void:
 			var a := k(x, [[0, 0], [0.16, 1], [0.78, 1], [1, 0]]); r += Vector3(0.34, 0.34, -0.55) * a; p += Vector3(-0.03, 0.055, -0.05) * a; var m := k(x, [[0.20, 0], [0.36, 1], [0.46, 1], [0.62, 0]])
 			mag.transform = Transform3D(Basis(Vector3.RIGHT, 0.5 * m), Vector3(-0.02, -0.30, 0.08) * m)
 			# after the magazine clicks in, the palm hits the bolt catch on the left side
-			var c := k(x, [[0.63, 0], [0.75, 1], [0.84, 1], [0.92, 0.4], [0.96, 0]]); var hit := k(x, [[0.77, 0], [0.805, 1], [0.86, 0]]); var tr := Basis(Vector3.BACK, -1.45 * c) * Basis(Vector3.RIGHT, -0.25 * c); var from: Vector3 = mag.transform * (grab * PALM.mag); var to := from.lerp(Vector3(-0.058 + 0.026 * hit, -0.006, 0.004), c); var b := tr * mag.transform.basis
+			var c := k(x, [[0.63, 0], [0.75, 1], [0.84, 1], [0.92, 0.4], [0.96, 0]]); var hit := k(x, [[0.77, 0], [0.805, 1], [0.86, 0]]); var tr := Basis(Quaternion.IDENTITY.slerp(SLAP, c)); var from: Vector3 = mag.transform * (grab * PALM.mag); var to := from.lerp(Vector3(-0.058 + 0.026 * hit, -0.006, 0.004), c); var b := tr * mag.transform.basis
 			_left(k(x, [[0, 0], [0.18, 1], [0.86, 1], [0.99, 0]]), Vector3(-0.02, -0.035, 0), Transform3D(b, to - b * (grab * PALM.mag))); bolt.position.z += 0.045 * k(x, [[0.60, 1], [0.795, 1], [0.815, 0]]) * float(x > 0.05) if id != "uqob" else 0.0
 	else:
 		snd = 0; snd2 = -1

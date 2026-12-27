@@ -36,7 +36,7 @@ func impact(p: Vector3, n: Vector3) -> void:
 	puff(p + n * 0.06, n * 1.5 + Vector3(randf() - 0.5, randf() * 0.5, randf() - 0.5) * 0.6, c, 0.05, 0.36, 0.55); puff(p + n * 0.04, n * 3.0 + Vector3(randf() - 0.5, 0.4, randf() - 0.5), Color(c, 0.7), 0.025, 0.11, 0.30)
 	if randf() < 0.5: Sfx.at("hit_wall%d" % (randi() % 3), p, -7.0, randf_range(0.9, 1.15), 4.0)
 func blood(p: Vector3, d: Vector3) -> void:
-	for i in 3: puff(p, d * randf_range(0.6, 2.0) + Vector3(randf() - 0.5, randf() * 0.6, randf() - 0.5) * 1.4, Color(0.42, 0.02, 0.02, 0.75), 0.04, randf_range(0.12, 0.24), 0.32)
+	for i in 3: puff(p, d * randf_range(0.6, 2.0) + Vector3(randf() - 0.5, randf() * 0.6, randf() - 0.5) * 1.4, Color(0.21, 0.014, 0.012, 0.72), 0.03, randf_range(0.09, 0.17), 0.26)
 func explosion(p: Vector3, big := false) -> void:
 	"""flash, short fire, dust thrown along the ground, rising smoke, falling stones, soot"""
 	var z := 1.9 if big else 1.0; var lg := LightGrid.at(p); var k := clampf(lg.x * 0.55 + lg.y * 0.45, 0.28, 1.0); var few := 0.5 if Game.compat else (0.65 if int(Game.s.gfx) == 0 else 1.0); flash(p + Vector3.UP * 0.3, 3.4 * z, false)

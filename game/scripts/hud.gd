@@ -19,7 +19,7 @@ class MiniMap extends Control:
 var ar: Arena; var pl: Player; var touch: TouchPad; var mm: MiniMap; var hitm := 0.0; var hit_kill := false; var hit_head := false; var nums: Array[Dictionary] = []; var arcs: Array[Dictionary] = []; var red := 0.0; var feeds: Array[Dictionary] = []; var medals: Array[Dictionary] = []; var ban := {}; var table := false; var table_t := 0.0; var menu_open := false; var vig: GradientTexture2D; var icons := {}; var fps_t := 0.0; var fps_s := ""; var panel := Rect2(); var score_r := Rect2(); var pause_r := Rect2(); signal pause
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE; mm = MiniMap.new(); mm.h = self; add_child(mm); mm.position = Vector2(maxf(44, Ui.inl + 14), 14); mm.size = Vector2(168, 168)
-	var g := Gradient.new(); g.set_color(0, Color(1, 1, 1, 0)); g.set_color(1, Color(1, 1, 1, 1)); g.set_offset(0, 0.45); vig = GradientTexture2D.new(); vig.gradient = g; vig.fill = GradientTexture2D.FILL_RADIAL; vig.fill_from = Vector2(0.5, 0.5); vig.fill_to = Vector2(1.08, 0.5); vig.width = 256; vig.height = 256
+	var g := Gradient.new(); g.set_color(0, Color(1, 1, 1, 0)); g.set_color(1, Color(1, 1, 1, 1)); g.set_offset(0, 0.62); vig = GradientTexture2D.new(); vig.gradient = g; vig.fill = GradientTexture2D.FILL_RADIAL; vig.fill_from = Vector2(0.5, 0.5); vig.fill_to = Vector2(1.08, 0.5); vig.width = 256; vig.height = 256
 	for w in DB.WEAPONS: icons[w] = load("res://assets/ui/w_%s.png" % w); icons[w + "_s"] = load("res://assets/ui/w_%s_s.png" % w)
 func refresh() -> void: queue_redraw()
 func hit(_v: Actor, d: float, head: bool, kill: bool, p: Vector3) -> void:
@@ -44,7 +44,7 @@ func _draw() -> void:
 	if ar == null or pl == null or ar.space == null: return
 	var W := size.x; var H := size.y; var C := size * 0.5; var cam := pl.cam; var me := pl.alive
 	if me and pl.wd().cls == "snip" and pl.vm.ads > 0.85: _scope(C, H)
-	var low := clampf((45.0 - pl.hp) / 45.0, 0, 1) * (0.55 + 0.15 * sin(ar.now * 5.0)) if me else 0.0; var v := maxf(low, red * 0.8); if v > 0.01: draw_texture_rect(vig, Rect2(Vector2.ZERO, size), false, Color(0.75, 0.02, 0.02, v))
+	var low := clampf((45.0 - pl.hp) / 45.0, 0, 1) * (0.55 + 0.15 * sin(ar.now * 5.0)) if me else 0.0; var v := maxf(low * 0.8, red * 0.55); if v > 0.01: draw_texture_rect(vig, Rect2(Vector2.ZERO, size), false, Color(0.42, 0.01, 0.01, v))
 	var view := Rect2(Vector2.ZERO, size); var scoped: bool = me and pl.wd().cls == "snip" and pl.vm.ads > 0.85
 	if not scoped:
 		for a in ar.actors:                                                     # names over friends
