@@ -74,7 +74,7 @@ export class Session {
     this.micOff();
     try {
       this.speech.pick("stt");
-    } catch (e) { return this.fail(e); }
+    } catch (e) { this.wire.json({ type: "mic_stopped" }); return this.fail(e); }
     this.mic = true;
     if (standby) this.startStandby(); else this.startListening();
   }

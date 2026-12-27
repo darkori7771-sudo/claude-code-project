@@ -224,6 +224,14 @@ describe("actions in the outside world", () => {
 });
 
 describe("voice", () => {
+  test("without a speech provider the microphone is switched off again", async () => {
+    const { base, cookie } = await start(() => ({ text: "x" }));
+    const c = await Client.open(base, cookie);
+    c.send({ type: "mic_on" });
+    assert.equal((await c.wait((e) => e.type === "error")).code, "no_eleven_key");
+    assert.ok(c.events.some((e) => e.type === "mic_stopped"));
+  });
+
   const mic = (c: Client) => { for (let i = 0; i < 10; i++) c.ws.send(Buffer.alloc(3200)); };
 
   test("speech in, speech out, sentence by sentence, in Tajik", async () => {
