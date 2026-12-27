@@ -93,6 +93,22 @@ def outward(o, name, h, Rw, w, elbow):
 def mend_strap(size=2048):
     """the strap was baked pressed against the glove and came out black: give its island normal light"""
     from PIL import Image; f = f'{MODELS}/vm_arms_n.jpg'; im = np.asarray(Image.open(f).convert('RGB')).copy(); L = [o for o in bpy.data.objects if o.name.startswith('ws') and not o.name.startswith('wsb')]; lab = SB.islands(L, size); m = lab > 0; from scipy import ndimage as nd; m = nd.binary_dilation(m, iterations=3); im[m] = (128, 128, 215); Image.fromarray(im).save(f, quality=96, subsampling=0, optimize=True); print('strap texels', int(m.sum()))
+def mend_sleeve(size=2048):
+    """glove and watch were pressed against the cuff while baking and left a black stain on the sleeve: only a soft shade stays there"""
+    from PIL import Image; from scipy import ndimage as nd; f = f'{MODELS}/vm_arms_n.jpg'; im = np.asarray(Image.open(f).convert('RGB')).astype(np.float32); L = [o for o in bpy.data.objects if o.name.startswith('sleeve')]; m = SB.islands(L, size) > 0; k = nd.gaussian_filter(m.astype(np.float32), 7); ao = nd.gaussian_filter(np.where(m, im[..., 2], 0), 7) / np.maximum(k, 1e-3) / 255; stain = np.clip((.62 - ao) / .40, 0, 1); stain = nd.gaussian_filter(nd.maximum_filter(stain * m, 9), 5)
+    g = nd.binary_dilation(m, iterations=3); n = im.copy(); n[..., 2] = np.where(stain > .01, (.74 + .26 * np.clip(ao, 0, 1)) * 255 * stain + im[..., 2] * (1 - stain), im[..., 2]); n[..., 2] = np.maximum(n[..., 2], 176); n[..., :2] = 128 + (im[..., :2] - 128) * (1 - .85 * stain[..., None]); out = np.where(g[..., None], n, im); Image.fromarray(np.clip(out + .5, 0, 255).astype(np.uint8)).save(f, quality=96, subsampling=0, optimize=True); print('sleeve texels', int(m.sum()), 'stained', int(((stain > .1) & m).sum()))
+def mend_cuff(size=2048):
+    """the end of the glove was baked inside the sleeve and is black: between glove and sleeve it must look like cloth, not like a hole"""
+    from PIL import Image, ImageDraw; from scipy import ndimage as nd; f = f'{MODELS}/vm_arms_n.jpg'; im = np.asarray(Image.open(f).convert('RGB')).astype(np.float32); H = human.person('b'); Z = pickle.load(open(f'{CACHE}/fp_rest.pkl', 'rb')); reg = Image.new('L', (size, size), 0); dr = ImageDraw.Draw(reg)
+    for S in 'rl':
+        h = grasp.Hand(H, S); A = np.array(h.J['lowerarm_' + S][0]); L = np.linalg.norm(h.h - A); ax = (h.h - A) / L
+        for n, r, w, o, sl in Z[S]:
+            if not n.startswith('glove'): continue
+            t = (np.asarray(r) + np.asarray(o) - A) @ ax / L; me = bpy.data.objects[n].data; uv = me.uv_layers.active.data
+            for p in me.polygons:
+                k = np.clip((1.16 - np.mean([t[i] for i in p.vertices])) / .10, 0, 1)
+                if k > 0: dr.polygon([(uv[l].uv[0] * size, (1 - uv[l].uv[1]) * size) for l in p.loop_indices], fill=int(k * 255), outline=int(k * 255))
+    k = nd.gaussian_filter(np.asarray(nd.maximum_filter(np.array(reg), 5)).astype(np.float32) / 255, 4); ao = im[..., 2]; lift = np.maximum(ao, 118 + .45 * nd.gaussian_filter(ao, 5)); im[..., 2] = ao * (1 - k) + lift * k; Image.fromarray(np.clip(im + .5, 0, 255).astype(np.uint8)).save(f, quality=96, subsampling=0, optimize=True); print('cuff texels', int((k > .1).sum()))
 def pose_all(solve=()):
     """one hand per weapon from the baked arms; `solve`: grips to work out again"""
     t0 = time.time(); bpy.ops.wm.open_mainfile(filepath=f'{CACHE}/fp_rest.blend'); H = human.person('b'); Z = pickle.load(open(f'{CACHE}/fp_rest.pkl', 'rb')); out = []; info = {}; base = list(bpy.data.objects); from concurrent.futures import ProcessPoolExecutor
@@ -112,5 +128,6 @@ def pose_all(solve=()):
         if o not in out: bpy.data.objects.remove(o)
     mb = export(out, 'vm_arms.glb'); print('ARMS', {o.name: tris(o) for o in out}, mb, 'MB'); print('PALMS', ', '.join(f'"{k[2:]}": Vector3({v[0]}, {v[2]}, {-v[1]})' for k, v in info.items())); print(round(time.time() - t0), 's')
 if __name__ == '__main__':
-    if sys.argv[1] == 'pose': pose_all(sys.argv[2].split(',') if len(sys.argv) > 2 else ())
+    if sys.argv[1] == 'mend': bpy.ops.wm.open_mainfile(filepath=f'{CACHE}/fp_rest.blend'); mend_strap(); mend_sleeve(); mend_cuff()
+    elif sys.argv[1] == 'pose': pose_all(sys.argv[2].split(',') if len(sys.argv) > 2 else ())
     else: bake(len(sys.argv) < 5)
