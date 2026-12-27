@@ -104,7 +104,7 @@ def pose_all(solve=()):
             else: q, Rw, w, _ = grasp.variant(H, n); np.savez(f, q=q, R=Rw, w=w)
             C = []
             for l, R, W, sl in D:
-                if n == 'pist2' and l.name.startswith('ws'): continue                 # strongly bent wrist: the strap would gape
+                if n in ('pist2', 'palang') and l.name.startswith('ws'): continue                 # strongly bent wrist: the strap would gape
                 k = l.copy(); k.data = l.data.copy(); k.hide_render = False; cl.link(k); P = pose(h, q, Rw, w, fit(h, l.name, R + offs[l.name]), W, ELBOW.get(n, ELBOW[S])); setco(k, P); outward(k, l.name, h, Rw, w, ELBOW.get(n, ELBOW[S])); k.data.polygons.foreach_set('use_smooth', [True] * len(k.data.polygons)); SB.KIND[k.name] = .5 if l.name.startswith('fing') else (1.0 if l.name.startswith('wl') else .75); C.append(dict(name=k.name, lo=k))
             SB.colours(C); j = join([c['lo'] for c in C], f'hand_{S}_{n}'); j.data.materials.clear(); j.data.materials.append(bpy.data.materials.get('B_vm') or bpy.data.materials.new('B_vm')); j.data.polygons.foreach_set('material_index', [0] * len(j.data.polygons)); j.vertex_groups.clear(); out.append(j); pc = pose(h, q, Rw, w, h.P[h.palm], np.eye(17)[np.zeros(len(h.palm), int)], ELBOW.get(n, ELBOW[S])).mean(0); info[f'{S}_{n}'] = [round(float(x), 4) for x in pc]
     from kit import export

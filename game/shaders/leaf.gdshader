@@ -11,5 +11,6 @@ void fragment() {
 	vec4 a = texture(alb, UV);
 	ALPHA = a.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
-	ALBEDO = to_out(to_lin(a.rgb) * COLOR.rgb * COLOR.rgb * 2.5);
+	vec3 c = to_lin(a.rgb) * COLOR.rgb * COLOR.rgb * 2.5; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+	ALBEDO = to_out(mix(l * vec3(1.06, 1.0, 0.80), c, 0.56) * 0.74);                     // dusty southern foliage, not a bright toy green
 }

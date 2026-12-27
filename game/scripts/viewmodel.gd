@@ -53,9 +53,9 @@ func tick(dt: float) -> void:
 	if knife: hip = Vector3(0.125, -0.105, -0.345)
 	if id == "mor": hip = Vector3(0.096, -0.112, -0.255)
 	if id == "uqob": hip = Vector3(0.100, -0.128, -0.255)
-	var sight := Vector3(0, -aim_y, -0.165 if id not in ["barq", "mor"] else -0.118); if pist: sight = Vector3(0, -aim_y, -0.36)
-	if id == "sher": sight = Vector3(0, -aim_y - 0.0035, -0.275)
-	if id == "tufon": sight = Vector3(0, -aim_y - 0.0105, -0.235)
+	var sight := Vector3(0, -aim_y, {"barq": -0.128, "mor": -0.168}.get(id, -0.165)); if pist: sight = Vector3(0, -aim_y, -0.36)
+	if id == "sher": sight = Vector3(0, -aim_y - 0.0068, -0.275)
+	if id == "tufon": sight = Vector3(0, -aim_y + 0.0008, -0.235)
 	if id == "uqob": sight = Vector3(0, -aim_y, -0.10)
 	var bk := bobk * lerpf(1.0, 0.12, ea); var p := hip.lerp(sight, ea); var r := Vector3(0, 0, 0)
 	p += Vector3(cos(bob) * 0.0105, -absf(sin(bob)) * 0.0125, 0) * bk + Vector3(sin(t * 1.1) * 0.0012, sin(t * 1.7) * 0.0016, 0) * (1.0 - ea * 0.8); r += Vector3(sin(bob * 2.0) * 0.010, cos(bob) * 0.014, cos(bob) * 0.022) * bk

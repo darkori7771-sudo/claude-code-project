@@ -74,6 +74,11 @@ func _poses() -> void:
 		if k[1] == "smoke":
 			ar.fx.smoke(Vector3(-2.2, 0.0, 0.5))
 			for i in 75: await get_tree().process_frame
+		if k[1] == "back":                                                    # who carries the bomb, seen from behind and from the side
+			for i in ar.actors.size():
+				var a := ar.actors[i]
+				if a is Bot: a.global_position = Vector3(-2.4 + (i % 4) * 1.5, 0.05, 6.6 - float(i / 4) * 2.0); a.yaw = [0.3, 1.2, -0.5, 2.4][i % 4]; a.sol.rotation.y = a.yaw; a.sol.tree.active = true; a.light = LightGrid.at(a.global_position); a.sol.light(a.light); a.sol.go("idle"); a.sol.carry_bomb(true)
+			for i in 6: await get_tree().process_frame
 		if k[1] == "face":
 			for i in ar.actors.size():
 				var a := ar.actors[i]
