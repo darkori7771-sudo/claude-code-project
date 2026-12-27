@@ -16,7 +16,7 @@
 | Чиз | Чӣ тавр сохта шудааст |
 |---|---|
 | Ҷисми сарбоз ва даст | шакли анатомии одам (MakeHuman, CC0), либос бо симулятсияи матоъ, таҷҳизоти моделшуда |
-| Доштани яроқ | барои ҳар яроқ ҳолати ҳамаи буғумҳои даст ҳисоб мешавад (`grasp.py`) |
+| Доштани яроқ | барои ҳар яроқ ҳолати ҳамаи буғумҳои даст ҳисоб мешавад (`grasp.py`); оринҷ, соид ва панҷа дар ҳудуди ҳаракати одам мемонанд (`arm_check.py`) |
 | Давидан | аз сабти ҳаракати одам (CMU Motion Capture) |
 | Афтидан | 12 афтиш, ки бо вазни бадан ва ҳудуди буғумҳо дар MuJoCo ҳисоб шудаанд; тарафи тир интихобашро муайян мекунад |
 | Садои тир, граната, таркиш, қадам, афтидан | аз сабтҳои воқеӣ (Freesound, CC0) бурида шудааст; қадам аз рӯи маводи замин (санг, хок, чӯб, қолин) |
@@ -37,7 +37,7 @@ godot --fixed-fps 60 --resolution 1600x720 -- --nosave --fresh --touchtest   # �
 ZARBA_KEY=key.keystore ZARBA_PASS_FILE=pass.txt tools/export.sh zarba.apk
 ```
 Харита: `map_qala.py` → `bake_uv.py` → `bake_all.sh 2048 44` → импорт → `tools/build_map.gd` → `tools/make_surf.gd`.
-Сарбоз: `sold_cloth.py` → `sold_gear.py` → `sold_bake.py` → `sold_rig.py`. Дастҳо: `fparms.py`. Яроқ: `guns.py <ном>`.
+Сарбоз: `sold_cloth.py` → `sold_gear.py` → `sold_bake.py` → `sold_rig.py` → `band_leaks.py`. Санҷиши буғумҳои даст: `arm_check.py`. Дастҳои назари аввал: `fparms.py <бадан> 2048 6` → `fparms.py mend` → `fparms.py pose`. Яроқ: `guns.py <ном> 2048 6`.
 Садо: `make_real_audio.py <папкаи сабтҳо>` ва `make_audio.py`. Ҳаракат: `motion.py <папкаи bvh>`, `falls.py`.
 Калиди имзо дар ин ҷо нигоҳ дошта намешавад: бе ҳамон калид навсозии бозӣ дар телефон насб намешавад.
 

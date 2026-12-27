@@ -151,8 +151,8 @@ func _show(v: Viewport) -> void:
 	p.reset(Vector3(0.7, 0.05, 9.4), 0.0); p.draw_t = 0.0; p.light = LightGrid.at(p.global_position); p.cam.current = true; cam3.queue_free(); ar.hud.visible = true; ar.hud.refresh(); p.touch.visible = true
 	var P := [Vector3(-1.5, 0.05, 4.3), Vector3(2.9, 0.05, 3.7), Vector3(2.7, 0.05, 1.0), Vector3(-2.9, 0.05, 1.4), Vector3(-3.8, 0.05, 3.0), Vector3(4.3, 0.05, 1.6)]; var side: Array[float] = [1.0, -1.0, 1.0, 1.0, 1.0, -1.0]
 	for i in E.size(): E[i].reset(P[i], PI); E[i].spawn_t = 0.0
-	tm = 0.0; var thrown := false; var rel := false; var again := false
-	while tm < 16.2:
+	tm = 0.0; var thrown := false; var rel := false; var again := false; var stop := 26.0
+	while tm < stop:
 		tm += dt; ar.now += dt; var foe: Bot = null
 		for i in range(ar.timers.size() - 1, -1, -1): ar.timers[i].t -= dt; if ar.timers[i].t <= 0.0: var f: Callable = ar.timers[i].f; ar.timers.remove_at(i); f.call()
 		for i in E.size():
@@ -169,7 +169,7 @@ func _show(v: Viewport) -> void:
 				for i in 4: E[i].reset(Vector3(-2.6 - i * 0.95, 0.05, -2.4 - (i % 2) * 1.3), PI); side[i] = 1.0; E[i].spawn_t = 0.0
 		if again and not thrown: thrown = true; p.touch.tapped["nade"] = true
 		if again: p.yaw = lerp_angle(p.yaw, 0.32, dt * 6.0); p.pitch = lerpf(p.pitch, -0.06, dt * 6.0)
-		p.tick(dt, false); ar._items(dt); if thrown and ar.items.is_empty() and p.vm.nade_t > 9.0: tm = maxf(tm, 13.4)
+		p.tick(dt, false); ar._items(dt); if thrown and ar.items.is_empty() and p.vm.nade_t >= 1.0 and p.vm.nade_t < 2.0: stop = minf(stop, tm + 3.4)
 		await get_tree().physics_frame
 var bad := 0
 func _ok(n: String, c: bool, info := "") -> void:
