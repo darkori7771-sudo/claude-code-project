@@ -24,6 +24,7 @@
 ```bash
 tools/check.sh                                   # хатои скриптҳо
 tools/sim.sh "--rounds=5 --skill=0.5 --gfx=0"    # ҷанги пурраи худкор, бе графика
+godot --fixed-fps 60 --resolution 1600x720 -- --nosave --fresh --touchtest   # ҳамаи тугмаҳо бо ангушти тақлидӣ (экран лозим)
 ZARBA_KEY=key.keystore ZARBA_PASS_FILE=pass.txt tools/export.sh zarba.apk
 ```
 Харитаро аз нав сохтан: `map_qala.py` → `bake_uv.py` → `bake_all.sh 2048 44` → импорт → `tools/build_map.gd`.

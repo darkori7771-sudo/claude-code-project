@@ -2,7 +2,7 @@ class_name TouchPad
 extends Control
 # Multi-touch controls: floating stick, look area, buttons that can be moved in the settings.
 const DEF := {"fire": [138, 196, 62], "ads": [58, 318, 43], "jump": [54, 116, 42], "crouch": [150, 62, 40], "reload": [262, 86, 40], "nade": [262, 270, 36], "smoke": [338, 200, 34], "med": [166, 340, 36], "use": [430, 128, 54], "fire2": [-78, 404, 46]}
-var ar: Arena; var hud: Hud; var robot: Robot; var fire := false; var crouch := false; var use := false; var edit := false; var sel := ""; var tapped := {}; var slot := -1; var look := Vector2.ZERO; var st_id := -1; var st_o := Vector2.ZERO; var st_p := Vector2.ZERO; var ids := {}; var kb := Vector2.ZERO; var free_tap := false; var mouse := false
+var ar: Arena; var hud: Hud; var robot: Robot; var fire := false; var crouch := false; var use := false; var edit := false; var sel := ""; var tapped := {}; var slot := -1; var look := Vector2.ZERO; var st_id := -1; var st_o := Vector2.ZERO; var st_p := Vector2.ZERO; var ids := {}; var last := {}; var kb := Vector2.ZERO; var free_tap := false; var mouse := false
 func _ready() -> void: set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE; mouse = OS.has_feature("pc") and not Game.tests.has("shotui")
 func info(n: String) -> Array: return Game.s.layout.get(n, DEF[n])
 func pos(n: String) -> Vector2: var d := info(n); return Vector2(size.x - Ui.inr - d[0] if d[0] >= 0 else Ui.inl - d[0], size.y - d[1])
@@ -37,6 +37,7 @@ func _input(e: InputEvent) -> void:
 func _touch(i: int, p: Vector2, down: bool) -> void:
 	if edit:
 		sel = _hit(p) if down else sel; queue_redraw(); return
+	last[i] = p
 	if down:
 		if hud.tap(p): ids[i] = "ui"; return
 		var n := _hit(p); if n != "": ids[i] = n; press(n)
@@ -51,8 +52,12 @@ func _drag(i: int, p: Vector2, rel: Vector2) -> void:
 	if edit:
 		if sel != "": var d := info(sel).duplicate(); d[0] = maxf(1.0, size.x - Ui.inr - p.x) if d[0] >= 0 else minf(-1.0, Ui.inl - p.x); d[1] = size.y - p.y; Game.s.layout[sel] = d; queue_redraw()
 		return
-	var n: String = ids.get(i, ""); if n == "stick": st_p = p; if st_o.distance_to(p) > 92.0: st_o = p + (st_o - p).normalized() * 92.0
-	elif n in ["look", "fire", "ads", "jump"]: look += rel
+	var n: String = ids.get(i, "")
+	if n == "stick":
+		st_p = p
+		if st_o.distance_to(p) > 92.0: st_o = p + (st_o - p).normalized() * 92.0
+	elif n in ["look", "fire", "ads", "jump"]: look += p - last.get(i, p - rel)      # these fingers also turn the view
+	last[i] = p
 	queue_redraw()
 func _desktop(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: look += e.relative * 0.6

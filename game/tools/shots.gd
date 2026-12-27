@@ -5,6 +5,7 @@ var times: Array = []; var ui: Array = []; var out := "user://"; var main: Node
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS; main = get_parent(); out = Game.tests.get("out", OS.get_user_data_dir()) + "/"
 	if Game.tests.has("shots"): for s in Game.tests.shots.split(","): times.append(float(s))
+	if Game.tests.has("touchtest"): _touch_test(); return
 	if Game.tests.has("film"): _film(); return
 	if Game.tests.has("poses"): _poses(); return
 	if Game.tests.has("shotui"): ui = Array(Game.tests.shotui.split(",")); _ui()
@@ -90,10 +91,50 @@ func _film() -> void:
 				main.menu.open(k[0]); Sfx.play("tap", -6.0)
 			for i in q[1]: await get_tree().process_frame
 	else:
-		var a := Game.tests.film.split_floats(",")
+		var a: PackedFloat64Array = String(Game.tests.film).split_floats(",")
 		while main.arena == null or main.arena.space == null: await get_tree().process_frame
 		v.disable_3d = true
 		while main.arena.now < a[0]: await get_tree().process_frame
 		v.disable_3d = false; print("FILM frame ", Engine.get_process_frames())
 		while main.arena.now < a[1] and not main.arena.over: await get_tree().process_frame
 	get_tree().quit()
+var bad := 0
+func _ok(n: String, c: bool, info := "") -> void:
+	if not c: bad += 1
+	print("TOUCH ", "ok   " if c else "FAIL ", n, "  ", info)
+func _f(i: int, p: Vector2, down: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = p; e.pressed = down; Input.parse_input_event(e)
+func _d(i: int, p: Vector2, r: Vector2) -> void: var e := InputEventScreenDrag.new(); e.index = i; e.position = p; e.relative = r; Input.parse_input_event(e)
+func _w(n: int) -> void:
+	for i in n: await get_tree().physics_frame
+func _tap(p: Vector2) -> void: _f(5, p, true); await _w(3); _f(5, p, false); await _w(3)
+func _touch_test() -> void:
+	"""--touchtest: drives the real multi-touch path with fingers, starting from the lobby"""
+	get_viewport().disable_3d = true; print("TOUCH window ", DisplayServer.window_get_size(), " view ", get_viewport().get_visible_rect().size)
+	while main.menu == null: await get_tree().process_frame
+	Game.s.mode = "bomb"; Game.s.autofire = false; Game.s.assist = false; await _w(5)
+	var v := get_viewport().get_visible_rect().size; await _tap(Vector2(v.x - 210, v.y - 80)); await _w(40)
+	_ok("lobby button starts a match", main.arena != null); if main.arena == null: get_tree().quit(1); return
+	var ar: Arena = main.arena; while ar.space == null: await get_tree().process_frame
+	ar.timer = 0.1; while ar.state != "live": await _w(1); ar.timer = minf(ar.timer, 0.1) if ar.state != "live" else ar.timer
+	for a in ar.actors: if a is Bot: a.spawn_t = 999.0; a.inv[0].ammo = 0; a.inv[0].res = 0; a.inv[1].ammo = 0; a.inv[1].res = 0; (a as Bot).skill = 0.0
+	var p := ar.player; var t := ar.touch; p.spawn_t = 999.0; p.has_bomb = false; p.global_position = Vector3(0, 0.1, 29); p.yaw = 0.0; await _w(30)
+	var o := p.global_position; _f(0, Vector2(200, v.y - 160), true); _d(0, Vector2(200, v.y - 250), Vector2(0, -90)); await _w(40); _ok("left stick walks forward", o.z - p.global_position.z > 1.5, "%.1f m" % (o.z - p.global_position.z))
+	var y := p.yaw; _f(1, Vector2(v.x * 0.62, 300), true)
+	for i in 10: _d(1, Vector2(v.x * 0.62 + i * 12, 300), Vector2(12, 0)); await _w(1)
+	_ok("second finger turns while walking", p.yaw < y - 0.1 and t.st_id == 0, "%.0f deg" % rad_to_deg(y - p.yaw))
+	var am := int(p.w().ammo); _f(2, t.pos("fire"), true); await _w(30); _ok("third finger fires", int(p.w().ammo) < am - 2, "%d shots" % (am - int(p.w().ammo))); y = p.yaw
+	for i in 6: _d(2, t.pos("fire") + Vector2(-i * 10, 0), Vector2(-10, 0)); await _w(1)
+	_ok("dragging the fire button also aims", p.yaw > y + 0.05); _f(2, t.pos("fire"), false); await _w(8); am = int(p.w().ammo); await _w(20); _ok("fire stops when released", int(p.w().ammo) == am)
+	_f(0, Vector2(200, v.y - 250), false); _f(1, Vector2(v.x * 0.7, 300), false); await _w(30); _ok("stick released, player stops", Vector2(p.hvel.x, p.hvel.z).length() < 0.2)
+	await _tap(t.pos("ads")); _ok("aim button on", p.ads); await _tap(t.pos("ads")); _ok("aim button off", not p.ads); await _tap(t.pos("crouch")); await _w(20); _ok("crouch", p.crouch > 0.9); await _tap(t.pos("crouch")); await _w(20); _ok("stand up", p.crouch < 0.1)
+	_f(5, t.pos("jump"), true); await _w(8); _ok("jump", p.global_position.y > 0.3, "%.2f m" % p.global_position.y); _f(5, t.pos("jump"), false); await _w(50)
+	await _tap(t.pos("reload")); _ok("reload starts", p.rl > 0.0); await _w(150); _ok("magazine is full again", int(p.w().ammo) == int(p.wd().mag)); await _tap(ar.hud.panel.get_center()); _ok("weapon panel changes weapon", p.cur == 1, p.w().id); p.select(0); await _w(40)
+	await _tap(t.pos("nade")); await _w(24); _ok("grenade is thrown", p.nades == 0 and ar.items.size() == 1); await _w(60); await _tap(t.pos("smoke")); await _w(130); _ok("smoke cloud appears", p.smokes == 0 and ar.fx.smokes.size() == 1); p.hp = 40.0; await _tap(t.pos("med")); await _w(130); _ok("medkit heals", p.hp > 80.0, "%.0f hp" % p.hp)
+	await _tap(ar.hud.pause_r.get_center()); await get_tree().process_frame; _ok("pause opens", get_tree().paused and ar.hud.menu_open)
+	for d in [true, false]: _f(5, Vector2(v.x * 0.5, v.y * 0.5 - 78), d); await get_tree().process_frame; await get_tree().process_frame; await get_tree().process_frame
+	_ok("continue button resumes", not get_tree().paused and not ar.hud.menu_open)
+	if ar.state == "live":
+		if ar.bomb == "carried": for a in ar.actors: a.has_bomb = false
+		ar.att = 0; p.has_bomb = true; ar.bomb = "carried"; p.global_position = Vector3(18.6, 0.2, -14.6); await _w(20); _ok("plant button appears on the site", ar.can_use(p) == "plant"); _f(6, t.pos("use"), true); await _w(200); _f(6, t.pos("use"), false); _ok("holding it plants the bomb", ar.bomb == "planted", ar.bomb)
+	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST); await get_tree().process_frame; _ok("Android back opens pause", ar.hud.menu_open); get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST); await get_tree().process_frame; _ok("Android back closes pause", not ar.hud.menu_open)
+	print("TOUCH RESULT failures=", bad); get_tree().quit(1 if bad else 0)

@@ -4,7 +4,7 @@ var menu: Menu; var arena: Arena; var layer := CanvasLayer.new(); var cover: Con
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(Ui.INK); layer.layer = 10; add_child(layer); cover = Control.new(); cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); cover.mouse_filter = Control.MOUSE_FILTER_IGNORE; cover.draw.connect(_cover); layer.add_child(cover); cover.visible = false
 	get_tree().auto_accept_quit = false; get_tree().quit_on_go_back = false
-	if (Game.tests.has("shots") or Game.tests.has("shotui") or Game.tests.has("poses") or Game.tests.has("film")) and ResourceLoader.exists("res://tools/shots.gd"): var h := Node.new(); h.set_script(load("res://tools/shots.gd")); add_child(h)
+	if ["shots", "shotui", "poses", "film", "touchtest"].any(func(k: String) -> bool: return Game.tests.has(k)) and ResourceLoader.exists("res://tools/shots.gd"): var h := Node.new(); h.set_script(load("res://tools/shots.gd")); add_child(h)
 	if Game.tests.has("autoplay") or Game.tests.has("match") or Game.tests.has("poses"): start.call_deferred()
 	else: lobby()
 func _notification(w: int) -> void:
