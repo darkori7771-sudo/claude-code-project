@@ -34,11 +34,11 @@ func impact(p: Vector3, n: Vector3) -> void:
 	if randf() < 0.5: Sfx.at("hit_wall%d" % (randi() % 3), p, -7.0, randf_range(0.9, 1.15), 4.0)
 func blood(p: Vector3, d: Vector3) -> void:
 	for i in 3: puff(p, d * randf_range(0.6, 2.0) + Vector3(randf() - 0.5, randf() * 0.6, randf() - 0.5) * 1.4, Color(0.42, 0.02, 0.02, 0.75), 0.04, randf_range(0.12, 0.24), 0.32)
-func explosion(p: Vector3) -> void:
+func explosion(p: Vector3, big := false) -> void:
 	for i in 9: var v := Vector3(randf() - 0.5, randf() * 0.9, randf() - 0.5).normalized(); puff(p + v * 0.5, v * randf_range(3, 8), Color(0.20, 0.18, 0.16, 0.9), 0.7, randf_range(1.5, 2.4), randf_range(0.6, 1.1), 1.0, 0.01, 4.0)
 	for i in 8: var v := Vector3(randf() - 0.5, 0.35 + randf() * 0.6, randf() - 0.5).normalized(); puff(p + v * 0.7, v * randf_range(1.5, 4.0), Color(0.34, 0.31, 0.28, 0.62), 0.9, randf_range(2.2, 3.4), randf_range(1.4, 2.6), 0.0, 0.12, 2.0)
 	for i in 10: var v := Vector3(randf() - 0.5, 0.1 + randf(), randf() - 0.5).normalized(); puff(p, v * randf_range(8, 16), Color(0.5, 0.42, 0.32, 0.9), 0.06, 0.10, 0.6, 0.6, 0.01, 1.5)
-	lamp.global_position = p + Vector3.UP; lamp.light_energy = 14.0; lamp.omni_range = 16.0; lamp.visible = true; lamp_t = 0.18; Sfx.at("boom", p, 6.0, randf_range(0.94, 1.06), 16.0)
+	lamp.global_position = p + Vector3.UP; lamp.light_energy = 14.0; lamp.omni_range = 16.0; lamp.visible = true; lamp_t = 0.18; Sfx.boom(p, big)
 func smoke(p: Vector3) -> void:
 	smokes.append({"p": p + Vector3.UP * 1.1, "r": 0.4, "t": 0.0, "n": 0.0}); Sfx.at("smoke", p, -2.0)
 func blocked(a: Vector3, b: Vector3) -> bool:

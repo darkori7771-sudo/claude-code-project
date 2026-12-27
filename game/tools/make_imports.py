@@ -40,7 +40,7 @@ def tex(rel, mode=2, hq='true', mip='true', nm=2, lim=0):
 SMALL = ('metal_', 'concrete_', 'carpet_n', 'dome_n', 'burlap_', 'noise', 'items')
 for f in [q for e in ('png', 'webp', 'jpg') for q in glob.glob(ROOT + '/assets/tex/*.' + e)]: r = os.path.relpath(f, ROOT); tex(r, lim=512 if os.path.basename(f).startswith(SMALL) else 0)
 for f in glob.glob(ROOT + '/assets/map/lm?.webp'): tex(os.path.relpath(f, ROOT), mip='false')
-for f in glob.glob(ROOT + '/assets/map/probe.png'): tex(os.path.relpath(f, ROOT), mode=0, mip='false')
+for f in glob.glob(ROOT + '/assets/map/probe.png') + glob.glob(ROOT + '/assets/map/surf.png'): tex(os.path.relpath(f, ROOT), mode=0, mip='false')
 for f in [q for e in ('png', 'webp', 'jpg') for q in glob.glob(ROOT + '/assets/models/*.' + e)]: tex(os.path.relpath(f, ROOT), lim=512 if os.path.basename(f).startswith(SMALL) else 0)
 for f in glob.glob(ROOT + '/assets/*.png') + [ROOT + '/icon.png']: tex(os.path.relpath(f, ROOT), mode=0, hq='false', mip='false')
 for f in glob.glob(ROOT + '/assets/ui/*.png'): tex(os.path.relpath(f, ROOT), mode=0, hq='false', mip='true')

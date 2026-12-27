@@ -110,7 +110,7 @@ func _live(dt: float) -> void:
 	if bomb == "planted":
 		bomb_t -= dt; beep -= dt; led.light_energy = maxf(0.0, led.light_energy - dt * 9.0)
 		if beep <= 0.0: beep = clampf(bomb_t / BOMB_T, 0.12, 1.0); Sfx.at("beep", bomb_p, -1.0, 1.0, 6.0); led.light_energy = 2.4
-		if bomb_t <= 0.0: bomb = "gone"; bomb_n.visible = false; explode(bomb_p + Vector3.UP * 0.4, null, 13.0, 260.0); fx.explosion(bomb_p + Vector3.UP * 1.2); _round_over(att, "exploded"); return
+		if bomb_t <= 0.0: bomb = "gone"; bomb_n.visible = false; explode(bomb_p + Vector3.UP * 0.4, null, 13.0, 260.0); fx.explosion(bomb_p + Vector3.UP * 1.2, true); _round_over(att, "exploded"); return
 		if alive(1 - att) == 0: _round_over(att, ""); return
 	else:
 		if bomb == "down": for a in actors: if a.alive and a.team == att and a.global_position.distance_to(bomb_p) < 1.25: take_bomb(a); break
@@ -221,7 +221,7 @@ func throw_item(a: Actor, kind: String, delay: float, at := Vector3.INF) -> void
 func _items(dt: float) -> void:
 	for i in range(items.size() - 1, -1, -1):
 		var q := items[i]; var n: Node3D = q.n; q.t -= dt; q.b -= dt; var v: Vector3 = q.v; v.y -= 14.0 * dt; var a := n.global_position; var b := a + v * dt; var h := ray(a, b + v.normalized() * 0.05)
-		if h: b = h.position + h.normal * 0.05; var im := absf(v.dot(h.normal)); v = v.bounce(h.normal) * (0.46 if im > 1.5 else 0.2); v = v.lerp(v.slide(h.normal), 0.25); if im > 1.6 and q.b <= 0.0: q.b = 0.12; Sfx.at("bounce", b, -6.0, randf_range(0.9, 1.1), 4.0)
+		if h: b = h.position + h.normal * 0.05; var im := absf(v.dot(h.normal)); v = v.bounce(h.normal) * (0.46 if im > 1.5 else 0.2); v = v.lerp(v.slide(h.normal), 0.25); if im > 1.6 and q.b <= 0.0: q.b = 0.12; Sfx.at("bounce%d" % mini(int(q.get("hits", 0)), 3), b, -5.0, randf_range(0.92, 1.08), 4.5); q.hits = int(q.get("hits", 0)) + 1
 		q.v = v; n.global_position = b; n.rotate(Vector3(0.7, 0.2, 0.5).normalized(), minf(v.length(), 9.0) * dt * 1.6); Models.light(Models.meshes(n), LightGrid.at(b))
 		if q.t <= 0.0:
 			if q.k == "grenade": fx.explosion(b + Vector3.UP * 0.2); explode(b, q.a, 6.6, 150.0)

@@ -8,7 +8,7 @@ const WEAPONS := {
 	"tufon": {"n": "ТӮФОН-12", "cls": "shot", "slot": 0, "dmg": 14.0, "rpm": 88.0, "mag": 7, "res": 35, "reload": 2.8, "spread": 3.6, "bloom": 0.0, "rec": Vector2(2.6, 0.7), "range": 11.0, "pellets": 9, "zoom": 62.0, "move": 0.95, "head": 1.5, "snd": "shot_tufon", "sup": false, "lvl": 3, "price": 9000, "tint": Color(1, 1, 1)},
 	"uqob": {"n": "УҚОБ", "cls": "snip", "slot": 0, "dmg": 105.0, "rpm": 46.0, "mag": 5, "res": 25, "reload": 2.9, "spread": 4.2, "bloom": 0.0, "rec": Vector2(3.2, 0.6), "range": 90.0, "pellets": 1, "zoom": 17.0, "move": 0.88, "head": 2.5, "snd": "shot_uqob", "sup": false, "lvl": 5, "price": 15000, "tint": Color(0.72, 0.74, 0.70)},
 	"palang": {"n": "ПАЛАНГ", "cls": "pist", "slot": 1, "dmg": 29.0, "rpm": 330.0, "mag": 12, "res": 48, "reload": 1.6, "spread": 1.1, "bloom": 0.35, "rec": Vector2(0.9, 0.25), "range": 26.0, "pellets": 1, "zoom": 60.0, "move": 1.02, "head": 2.5, "snd": "shot_palang", "sup": false, "lvl": 1, "price": 0, "tint": Color(1, 1, 1)},
-	"kord": {"n": "КОРД", "cls": "knife", "slot": 2, "dmg": 55.0, "rpm": 110.0, "mag": 0, "res": 0, "reload": 0.0, "spread": 0.0, "bloom": 0.0, "rec": Vector2.ZERO, "range": 2.1, "pellets": 1, "zoom": 70.0, "move": 1.10, "head": 1.3, "snd": "swing", "sup": true, "lvl": 1, "price": 0, "tint": Color(1, 1, 1)},
+	"kord": {"n": "КОРД", "cls": "knife", "slot": 2, "dmg": 55.0, "rpm": 110.0, "mag": 0, "res": 0, "reload": 0.0, "spread": 0.0, "bloom": 0.0, "rec": Vector2.ZERO, "range": 2.1, "pellets": 1, "zoom": 70.0, "move": 1.10, "head": 1.3, "snd": "swing0", "sup": true, "lvl": 1, "price": 0, "tint": Color(1, 1, 1)},
 }
 const PRIMARY := ["barq", "sher", "mor", "tufon", "uqob"]
 const MAX_UP := 10

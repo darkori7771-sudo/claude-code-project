@@ -4,7 +4,7 @@ var cam := Camera3D.new(); var vm := ViewModel.new(); var touch: TouchPad; var h
 var ads := false; var rec := Vector2.ZERO; var rec_t := Vector2.ZERO; var shake := 0.0; var auto_t := 0.0; var aim_at: Actor; var fov := 72.0; var use_hold := 0.0; var using := ""; var dead_t := 0.0; var spec: Actor; var killer: Actor; var kick_fov := 0.0; var semi := false; var land_k := 0.0; var bot := false; var brain: Node
 func _ready() -> void:
 	is_player = true; add_child(cam); cam.near = 0.04; cam.far = 260.0; cam.fov = 72.0; cam.cull_mask = 3; cam.current = true; cam.add_child(vm); vm.pl = self
-func on_select() -> void: ads = false; vm.equip(w().id, Game.skin(w().id)); Sfx.play("draw", -10.0)
+func on_select() -> void: ads = false; vm.equip(w().id, Game.skin(w().id)); Sfx.play("draw" if w().id != "kord" else "knife_out", -10.0)
 func reset(p: Vector3, y: float, full := true) -> void: super(p, y, full); ads = false; rec = Vector2.ZERO; rec_t = Vector2.ZERO; vm.equip(w().id, Game.skin(w().id)); killer = null; spec = null; use_hold = 0.0; using = ""; cam.rotation = Vector3.ZERO; cam.position = Vector3(0, 1.6, 0); hud.refresh()
 func tick(dt: float, frozen: bool) -> void:
 	light = light.lerp(LightGrid.at(global_position), 1.0 - exp(-dt * 6.0))
@@ -34,8 +34,8 @@ func _actions(dt: float, frozen: bool) -> void:
 	if touch.take("ads") and wd().cls != "knife" and rl <= 0.0: ads = not ads; Sfx.play("tick", -8.0)
 	var sw := touch.take_slot(); if sw >= 0 and using == "": select(sw)
 	if touch.take("med") and use_med(): Sfx.play("heal", -4.0); ads = false
-	if not frozen and touch.take("nade") and nades > 0 and vm.nade_t >= 1.0: nades -= 1; ads = false; vm.throw_nade("grenade"); Sfx.play("pin", -4.0); ar.throw_item(self, "grenade", 0.26)
-	if not frozen and touch.take("smoke") and smokes > 0 and vm.nade_t >= 1.0: smokes -= 1; ads = false; vm.throw_nade("smoke"); Sfx.play("pin", -4.0); ar.throw_item(self, "smoke", 0.26)
+	if not frozen and touch.take("nade") and nades > 0 and vm.nade_t >= 1.0: nades -= 1; ads = false; vm.throw_nade("grenade"); _throw_snd(); ar.throw_item(self, "grenade", 0.26)
+	if not frozen and touch.take("smoke") and smokes > 0 and vm.nade_t >= 1.0: smokes -= 1; ads = false; vm.throw_nade("smoke"); _throw_snd(); ar.throw_item(self, "smoke", 0.26)
 	var can := ar.can_use(self) if not frozen else ""
 	if can != "" and touch.use and is_on_floor():
 		if using != can: using = can; use_hold = 0.0; ads = false
@@ -59,12 +59,12 @@ func _fire(dt: float, frozen: bool) -> void:
 	if not can_fire() or vm.nade_t < 0.6: return
 	if c in ["pist"] and semi and touch.fire and cd > -1.0 and not Game.s.autofire: return
 	semi = true; cd = 60.0 / float(wd().rpm); last_shot = ar.now
-	if c == "knife": vm.swing(); Sfx.play("swing", -6.0, randf_range(0.95, 1.08)); ar.later(0.14, func() -> void: if alive: ar.stab(self)); return
+	if c == "knife": vm.swing(); Sfx.play("swing%d" % vm.slash_k, -6.0, randf_range(0.95, 1.08)); ar.later(0.14, func() -> void: if alive: ar.stab(self)); return
 	w().ammo -= 1; Game.p.shots = int(Game.p.shots) + 1; var r: Vector2 = wd().rec * (1.0 - 0.02 * float(int(w().lvl) - 1)) * (0.62 if crouch > 0.5 else 1.0) * (0.72 if ads else 1.0)
 	ar.shoot(self, eye(), aim_dir(), w().id, vm.muzzle_w()); bloom = minf(bloom + float(wd().bloom), 2.4); rec_t += Vector2(deg_to_rad(randf_range(-r.y, r.y)), deg_to_rad(r.x)); yaw += deg_to_rad(randf_range(-r.y, r.y)) * 0.25; pitch = minf(1.45, pitch + deg_to_rad(r.x) * 0.16); vm.shoot(clampf(r.x, 0.5, 1.7)); shake = minf(1.0, shake + 0.12 * r.x); kick_fov = -0.7 * minf(1.6, r.x)
 	Sfx.play(wd().snd, -5.0, randf_range(0.96, 1.04)); if vm.muz.z < -0.01: ar.fx.flash(vm.muzzle_w() + aim_dir() * 0.05, 0.16 if wd().sup else 0.34, not wd().sup)
 	if c == "snip": ads = false
-	if randf() < 0.4: Sfx.play("shell", -24.0, randf_range(0.9, 1.1))
+	if randf() < 0.4: ar.later(0.45, func() -> void: Sfx.play("shell%d" % (randi() % 3), -24.0, randf_range(0.9, 1.1)))
 func aim_dir() -> Vector3: return -cam.global_transform.basis.z if alive else fwd()
 func spread_deg() -> float:
 	var d := wd(); var sp := Vector2(hvel.x, hvel.z).length() / 5.0; var s := float(d.spread) * (1.0 + 0.9 * clampf(sp, 0, 1)) * (0.70 if crouch > 0.5 else 1.0) * (1.0 if is_on_floor() else 2.2) * (1.0 - 0.02 * float(int(w().lvl) - 1)) + bloom
@@ -72,9 +72,12 @@ func spread_deg() -> float:
 func on_hit_done(v: Actor, d: float, head: bool, kill: bool, p: Vector3) -> void:
 	Game.p.hits = int(Game.p.hits) + 1; hud.hit(v, d, head, kill, p); Sfx.play("head" if head else "hit", -5.0, randf_range(0.97, 1.05)); if kill: Sfx.play("kill", -3.0)
 func on_hurt(from: Actor, d: float) -> void:
-	shake = minf(1.0, shake + d * 0.012); Sfx.play("hit_body", -4.0, randf_range(0.9, 1.1)); if using != "": use_hold = maxf(0.0, use_hold - 0.4)
+	shake = minf(1.0, shake + d * 0.012); Sfx.play("hit_body%d" % (randi() % 3), -4.0, randf_range(0.9, 1.1)); if using != "": use_hold = maxf(0.0, use_hold - 0.4)
 	hud.hurt(from.global_position if from else global_position, d)
-func die(from: Actor, wid: String, head: bool) -> void: killer = from; dead_t = 0.0; ads = false; vm.visible = false; vm.bomb_on = false; super(from, wid, head)
+func _throw_snd() -> void:
+	"""pin, swing of the arm, safety lever flying off"""
+	Sfx.play("pin", -5.0); ar.later(0.20, func() -> void: Sfx.play("throw", -7.0, randf_range(0.95, 1.05))); ar.later(0.40, func() -> void: Sfx.play("lever", -15.0, randf_range(0.95, 1.1)))
+func die(from: Actor, wid: String, head: bool) -> void: killer = from; dead_t = 0.0; ads = false; vm.visible = false; vm.bomb_on = false; ar.later(0.38, func() -> void: Sfx.play("fall%d" % (randi() % 4), -3.0)); super(from, wid, head)
 func _dead(dt: float) -> void:
 	dead_t += dt; touch.take_look(); cam.fov = lerpf(cam.fov, 72.0, 1.0 - exp(-dt * 6.0)); vm.visible = false
 	if dead_t < 1.6 or ar.mode != "bomb":

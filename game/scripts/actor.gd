@@ -50,9 +50,8 @@ func _step_up(_dt: float) -> void:
 	if test_move(t, -up, c): var ny := t.origin.y + c.get_travel().y; if ny > global_position.y + 0.02 and c.get_normal().y > 0.7: global_position = Vector3(t.origin.x, ny + 0.01, t.origin.z); velocity.x = hvel.x; velocity.z = hvel.z
 func _land(_a: float) -> void: Sfx.at("land", global_position, -10.0) if not is_player else Sfx.play("land", -12.0)
 func _footstep() -> void:
-	if crouch > 0.5: return
-	if is_player: Sfx.play("step%d" % (randi() % 4), -17.0, randf_range(0.92, 1.08))
-	else: Sfx.at("step%d" % (randi() % 4), global_position, -5.0 if ar.enemies(self, ar.player) else -14.0, randf_range(0.9, 1.1), 3.2)
+	if is_player: Sfx.step(global_position, -13.0 if crouch < 0.5 else -27.0, true)
+	elif crouch < 0.5: Sfx.step(global_position, -4.0 if ar.enemies(self, ar.player) else -13.0, false)
 func tick_weapon(dt: float) -> void:
 	cd = maxf(0.0, cd - dt); draw_t = maxf(0.0, draw_t - dt); bloom = maxf(0.0, bloom - dt * (2.2 + bloom * 3.0))
 	if rl > 0.0: rl -= dt; if rl <= 0.0: var q := w(); var n := mini(int(wd().mag) - int(q.ammo), int(q.res)); q.ammo += n; q.res -= n; on_reloaded()
