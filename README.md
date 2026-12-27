@@ -4,6 +4,7 @@
 
 - `transcripts/matn-N-*.md` — матни таҳриршуда; `[ ]` — ҷойҳои норӯшан.
 - `transcripts/matn-N-khom.txt` — матни хоми ASR бо тамғаи вақт (на барои ҳама аудиоҳо).
+- `agentho/` — «Маҷлис бо агентҳо»: саҳифаи зинда бо агентҳои ИИ (ниг. `agentho/README.md`).
 - `scripts/transcribe.py` — скрипт: `python3 scripts/transcribe.py audio.wav`
   (16 kHz mono WAV; ду гузариш: beam 5 ва beam 10; `pip install faster-whisper`).
 
