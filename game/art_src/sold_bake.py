@@ -49,7 +49,8 @@ def nearest(ok, lab):
     j = nd.distance_transform_edt(~done, return_distances=False, return_indices=True); return iy[j[0], j[1]], ix[j[0], j[1]]
 def grade(c, name):
     """lifts the darkest cloth and metal: phone screens in daylight swallow anything below 3 percent"""
-    k, p = (.93, .90) if name == 'soldier_a' else (.843, .785); L = np.maximum(c @ np.array([.2126, .7152, .0722]), 1e-4); o = c * (k * L ** p / L)[..., None]; L2 = k * L ** p; return np.clip(o * (1 + (1.35 * np.exp(-L2 / .075) if name == 'vm_arms' else 0))[..., None] if name == 'vm_arms' else o, 0, 1)
+    k, p = (.93, .90) if name == 'soldier_a' else (.843, .785); L = np.maximum(c @ np.array([.2126, .7152, .0722]), 1e-4); o = c * (k * L ** p / L)[..., None]; L2 = k * L ** p; g, w = (1.35, .075) if name == 'vm_arms' else ((.75, .06) if name.startswith('w_') else (0, 1))      # hands and weapons fill the screen: their shadows need more light
+    return np.clip(o * (1 + g * np.exp(-L2 / w))[..., None], 0, 1)
 def run(parts, groups, size, spp, name):
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.use_denoising = False; sc.cycles.use_adaptive_sampling = False; sc.render.use_persistent_data = True; sc.world = sc.world or bpy.data.worlds.new('w'); bk = bpy.data.materials.new('BK'); bk.use_nodes = True; tn = bk.node_tree.nodes.new('ShaderNodeTexImage'); bk.node_tree.nodes.active = tn; tn.select = True; tmp = {}; high = {}; by = {p['name']: p for p in parts}
     for g, (names, cage) in groups.items():

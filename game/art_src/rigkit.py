@@ -35,7 +35,11 @@ class Rig:
             else:
                 g = GRIP[S]; loc = Vector(g[0]) + (Vector(p.get('lh', (0, 0, 0))) if S == 'l' else Vector()); hd_, hu, pole = gR @ Vector(g[1]), gR @ Vector(g[2]), Rc @ Vector(g[3]); tgt = gP + gR @ loc
             hR = aim(tl('hand_' + S) - hd('hand_' + S), hd_, s.dors[S], hu)
-            if s.grip and S in s.grip and 'arm_' + S not in p: Rg, wg = s.grip[S]; hR = gR @ Matrix(Rg); tgt = gP + gR @ (Vector(wg) + (Vector(p.get('lh', (0, 0, 0))) if S == 'l' else Vector()))      # solved natural grip
+            if s.grip and S in s.grip and 'arm_' + S not in p:                    # solved natural grip
+                Rg, wg = Matrix(s.grip[S][0]), Vector(s.grip[S][1])
+                if S == 'l' and 'lrot' in p: Q = around_guard(Rg @ s.dors[S], *p['lrot']); Rg, wg = Q @ Rg, GUARD_C + Q @ (wg - GUARD_C)
+                hR = gR @ Rg; tgt = gP + gR @ (wg + (Vector(p.get('lh', (0, 0, 0))) if S == 'l' else Vector()))
+            pole = Rc @ Vector(p['pole_' + S]) if 'pole_' + S in p else pole
             el, wr = ik(sh, tgt, l1, l2, pole); fw = Vector((0, 1, 0)); W['uarm_' + S] = (aim(tl('uarm_' + S) - hd('uarm_' + S), el - sh, fw, Rc @ fw), sh); W['hand_' + S] = (hR, wr)
             fr = tl('farm_' + S) - hd('farm_' + S); hin = lambda R: R @ s.dors[S]; W['farm_' + S] = (twist(fr, wr - el, s.dors[S], W['uarm_' + S][0] @ s.dors[S], hin(hR), .62), el)      # forearm shares the hand's twist
             Rh, Hh = W['hips']; th = Hh + Rh @ (hd('thigh_' + S) - hd('hips')); l1, l2 = (tl('thigh_' + S) - hd('thigh_' + S)).length, (tl('shin_' + S) - hd('shin_' + S)).length
@@ -69,6 +73,10 @@ class Rig:
 FOOT0 = {'r': Matrix.Rotation(math.radians(6), 3, 'Z'), 'l': Matrix.Rotation(math.radians(-6), 3, 'Z')}
 # wrist position, direction to the knuckles, back of the hand (all in weapon space) and elbow direction (chest space)
 GRIP = {'r': ((.040, -.176, -.104), (-.10, .95, .28), (.96, .12, -.06), (.62, -.25, -.95)), 'l': ((-.036, .168, -.070), (.55, .70, .45), (.30, .35, -.89), (-.42, .05, -1.0))}
+GUARD_C = Vector((0, .196, .018))                                               # middle of the hand-guard in weapon space
+def around_guard(back, roll, skew):
+    """the left hand slides around the hand-guard (roll) and lies across it at another angle (skew): a lowered rifle needs both, or the wrist is wrung"""
+    ax = Vector((back.x, 0, back.z)).normalized(); return Matrix.Rotation(math.radians(roll), 3, 'Y') @ Matrix.Rotation(math.radians(skew), 3, ax)
 def ik(a, t, l1, l2, pole):
     d = t - a; L = min(d.length, (l1 + l2) * .9985); d = d.normalized(); x = (l1 * l1 - l2 * l2 + L * L) / (2 * L); h = math.sqrt(max(0, l1 * l1 - x * x)); p = pole - d * pole.dot(d); p.normalize(); return a + d * x + p * h, a + d * L
 def fr(y, u): y = y.normalized(); x = y.cross(u); x.normalize(); z = x.cross(y); return Matrix((x, y, z)).transposed()
@@ -98,6 +106,9 @@ def gait(ph, d, S, stance, lift, yaw, wid, hz=.87, lean=-12):
         else: t = (q - stance) / (1 - stance); e = t * t * (3 - 2 * t); a = S * (-1 + 2 * e); z = lift * math.sin(math.pi * t) ** .9 * (1.25 - .5 * t); pit = lerp(-52 if fwd else -8, 14, t ** .8)
         si = Matrix.Rotation(math.radians(yaw), 3, 'Z') @ Vector((s * wid, 0, 0)); f['foot_' + k] = ((si.x + d.x * a, si.y + d.y * a - .02, .095 + z + max(0, -pit) * .0016), (pit, 0, yaw - s * 5))
     p.update(f); bob = math.cos(4 * math.pi * (ph + .12)); sw = math.sin(2 * math.pi * ph); sl = math.sin(2 * math.pi * (ph - .06)); p['hips'] = (sw * -.014, .02, hz + .024 * bob); p['hrot'] = (-6 if d.y > .3 else 2, sw * 3.0, yaw + sw * 8); upper(p, yaw, lean + 1.0 * bob, sl); p['butt'] = bt(sl * .004, 0, .004 * bob); p['grot'] = (bob * 1.1, sl * 1.6, sl * 1.3); p['clav_r'] = (0, -7 + bob * 1.0, 10); p['clav_l'] = (0, 3 - bob * 1.2, -16 + sl * 1.5); return p
+# rifle lowered: the left hand turns a little around the guard, elbows close to the body. Found by a search that keeps both wrists within human limits
+LOW = dict(lrot=(10.5, -1), lh=(0, .014, 0), pole_l=(.20, -.45, -.87), pole_r=(.77, -.63, -.08))
+AIM = dict(lrot=(-14, 0), lh=(0, .030, 0), pole_l=(.10, .05, -1.0))              # rifle shouldered: the supporting elbow goes under the rifle
 HERE = os.path.dirname(os.path.abspath(__file__))
 def runner(src='run', travel=0.0, pelvis=0.0, stride=1.0, lift=1.0, back=False, low=0.0, lean=-15, aim_=True, n=None, wide=1.0, bob=1.0):
     """locomotion from a recorded run. travel and pelvis: direction of movement and of the hips (degrees, + left). Returns frames and natural speed for a leg of 1 m"""
@@ -113,7 +124,7 @@ def runner(src='run', travel=0.0, pelvis=0.0, stride=1.0, lift=1.0, back=False, 
         dz = (at('hip', t - .05)[2] - zm) * bob
         if aim_: p['Rchest'] = rz(-26 + math.degrees(dc[2]) * .30) @ rx(lean + math.degrees(dc[0]) * .45) @ ry(math.degrees(dc[1]) * .5); p['Rhead'] = rz(-2) @ rx(-15) @ ry(-8); p['grot'] = (math.degrees(dc[0]) * .28 + dz * 40, math.degrees(dc[1]) * .5, math.degrees(dc[2]) * .16); p['butt'] = bt(0, 0, dz * .22)
         else:
-            y = math.degrees(dc[2]); p['Rchest'] = rz(pelvis + y * .85) @ rx(lean + math.degrees(dc[0]) * .7) @ ry(math.degrees(dc[1])); p['Rhead'] = rz(0) @ rx(-10); p['butt'] = None; p['gw'] = 0; p['gun'] = (.050 + y * .0006, .262, -.020 + dz * .5); p['grot'] = (-24 + dz * 60, -14, 50 + y * .35); p['clav_r'] = (0, 0, 4); p['clav_l'] = (0, 2, -6)
+            y = math.degrees(dc[2]); p['Rchest'] = rz(pelvis + y * .85) @ rx(lean + math.degrees(dc[0]) * .7) @ ry(math.degrees(dc[1])); p['Rhead'] = rz(0) @ rx(-10); p['butt'] = None; p['gw'] = 0; p.update(LOW, lrot=(-1, -1.5), lh=(0, .034, 0), pole_l=(.11, .17, -.98), pole_r=(.68, -.72, -.12)); p['gun'] = (-.052 + y * .0006, .382, .067 + dz * .5); p['grot'] = (-17 + dz * 60, 13, 59 + y * .35); p['clav_r'] = (0, 0, 4); p['clav_l'] = (0, 2, -6)
         fr_.append(p)
     return fr_, C['speed'] / C['leg'] * stride
 def falls():
@@ -140,8 +151,9 @@ def anims():
     run('crouch_walk', src='slow', stride=.62, lift=.42, low=.30, lean=-24, n=22, wide=1.5, bob=.5)
     A['jump'] = [dict(BASE, hips=(0, .02, .90), foot_r=((.13, -.24, .34), (-38, 0, -14)), foot_l=((-.12, .14, .30), (-12, 0, 2)), spine=(-9, 0, -3), butt=bt(0, 0, .008 * math.sin(i / 10))) for i in range(11)]
     k = lambda t, pts: next((lerp(pts[j][1], pts[j + 1][1], (lambda u: u * u * (3 - 2 * u))((t - pts[j][0]) / (pts[j + 1][0] - pts[j][0]))) for j in range(len(pts) - 1) if pts[j][0] <= t <= pts[j + 1][0]), pts[-1][1])
-    A['reload'] = [dict(BASE, grot=k(t, [(0, (0, 0, 0)), (.15, (13, 24, 14)), (.46, (10, 22, 13)), (.80, (13, 23, 13)), (1, (0, 0, 0))]), butt=k(t, [(0, bt()), (.15, bt(.03, .02, -.115)), (.8, bt(.03, .02, -.115)), (1, bt())]), lh=k(t, [(0, (0, 0, 0)), (.14, (.03, -.15, -.09)), (.24, (.03, -.15, -.13)), (.40, (-.05, -.34, -.36)), (.52, (-.05, -.34, -.36)), (.66, (.03, -.15, -.14)), (.74, (.03, -.15, -.10)), (.84, (.06, -.13, .05)), (1, (0, 0, 0))]), head=k(t, [(0, (8, -8, 14)), (.2, (-7, -6, 16)), (.75, (-7, -6, 16)), (1, (8, -8, 14))]), neck=k(t, [(0, (-8, 0, 10)), (.2, (-14, 0, 6)), (.75, (-14, 0, 6)), (1, (-8, 0, 10))])) for t in (i / 60 for i in range(61))]
+    A['reload'] = [dict(BASE, grot=k(t, [(0, (0, 0, 0)), (.15, (13, 24, 14)), (.46, (10, 22, 13)), (.80, (13, 23, 13)), (1, (0, 0, 0))]), butt=k(t, [(0, bt()), (.15, bt(.03, .02, -.115)), (.8, bt(.03, .02, -.115)), (1, bt())]), pole_l=AIM['pole_l'], lrot=k(t, [(0, AIM['lrot']), (.14, (0, 0)), (.84, (0, 0)), (1, AIM['lrot'])]), lh=k(t, [(0, AIM['lh']), (.14, (.03, -.15, -.09)), (.24, (.03, -.15, -.13)), (.40, (-.05, -.34, -.36)), (.52, (-.05, -.34, -.36)), (.66, (.03, -.15, -.14)), (.74, (.03, -.15, -.10)), (.84, (.06, -.13, .05)), (1, AIM['lh'])]), head=k(t, [(0, (8, -8, 14)), (.2, (-7, -6, 16)), (.75, (-7, -6, 16)), (1, (8, -8, 14))]), neck=k(t, [(0, (-8, 0, 10)), (.2, (-14, 0, 6)), (.75, (-14, 0, 6)), (1, (-8, 0, 10))])) for t in (i / 60 for i in range(61))]
     dn = ((0, .2, -1), (1, 0, 0)); pl = dict(cr, gw=0, butt=None, hips=(0, .02, .470), hrot=(-22, 0, 8), spine=(-24, 0, 0), chest=(-18, 0, 0), neck=(-6, 0, 0), head=(8, 0, 0), clav_r=(0, 0, 0), clav_l=(0, 0, 0), foot_r=((.16, -.30, .12), (-48, 0, -14)), foot_l=((-.15, .20, .095), (0, 0, 10)), gun=(.215, -.05, .02), grot=(-74, 6, 8)); A['plant'] = [dict(pl, arm_r=((.10 + .014 * math.sin(i * .62 / 1.0 * pi2 / 6), .45 + .016 * math.sin(pi2 * i / 10), -.16), ((-.12, .75, -.65), (.3, .6, .75)), (.8, -.3, -.5)), arm_l=((-.10, .44 + .016 * math.cos(pi2 * i / 15), -.16), ((.12, .75, -.65), (-.3, .6, .75)), (-.8, -.3, -.5))) for i in range(31)]
-    lob = dict(BASE, butt=None, hips=(.012, 0, .925), hrot=(0, 2, 4), spine=(0, -1, -3), chest=(1, -1, -5), neck=(-3, 0, 1), head=(3, 0, 3), clav_r=(0, 0, 4), clav_l=(0, 2, -6), gun=(.052, .235, .005), grot=(-33, -14, 46), foot_r=((.150, -.05, .095), (0, 0, -24)), foot_l=((-.135, .09, .095), (0, 0, 12))); A['lobby'] = [dict(lob, hips=(.012 + .007 * w(t), 0, .925 + .0035 * w(t, 2)), chest=(1 + 1.3 * w(t, 2), -1 + .5 * w(t), -5), head=(3 - 1.0 * w(t, 2, .6), 0, 3 + 8 * w(t, 1, .4) * abs(w(t, 1, .4)) ** .5), gun=(.052, .235, .005 + .003 * w(t, 2, -.5))) for t in (i / 120 for i in range(121))]
+    lob = dict(BASE, **LOW, butt=None, hips=(.012, 0, .925), hrot=(0, 2, 4), spine=(0, -1, -3), chest=(1, -1, -5), neck=(-3, 0, 1), head=(3, 0, 3), clav_r=(0, 0, 4), clav_l=(0, 2, -6), gun=(-.012, .402, .057), grot=(-22, 13, 47), foot_r=((.150, -.05, .095), (0, 0, -24)), foot_l=((-.135, .09, .095), (0, 0, 12))); A['lobby'] = [dict(lob, hips=(.012 + .007 * w(t), 0, .925 + .0035 * w(t, 2)), chest=(1 + 1.3 * w(t, 2), -1 + .5 * w(t), -5), head=(3 - 1.0 * w(t, 2, .6), 0, 3 + 8 * w(t, 1, .4) * abs(w(t, 1, .4)) ** .5), gun=(-.012, .402, .057 + .003 * w(t, 2, -.5))) for t in (i / 120 for i in range(121))]
+    for n in ('idle', 'run_f', 'run_b', 'run_l', 'run_r', 'crouch', 'crouch_walk', 'jump'): [p.update(AIM) for p in A[n]]
     A.update(falls())
     return A

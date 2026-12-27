@@ -7,10 +7,10 @@ from cloth import sm
 from mathutils import Vector, Matrix, noise
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 def grips(k, H):
-    """hands on the rifle, solved once per person"""
-    f = os.path.join(CACHE, f'grip_{k}.npz'); src = os.path.getmtime(grasp.__file__)
-    if os.path.exists(f) and os.path.getmtime(f) > src: z = np.load(f); return {S: (z['q' + S], z['R' + S], z['w' + S], grasp.Hand(H, S)) for S in 'rl'}
-    G = grasp.rifle(H, grips('b', human.person('b')) if k == 'a' else None); np.savez(f, **{n + S: v for S, g in G.items() for n, v in zip('qRw', g)}); return G
+    """hands on the rifle. The fingers of the finished soldiers are modelled on these grips, so they stay fixed even when grasp.py improves"""
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'soldier_grips.npz')
+    if os.path.exists(f): z = np.load(f); return {S: (z[f'{k}_q{S}'], z[f'{k}_R{S}'], z[f'{k}_w{S}'], grasp.Hand(H, S)) for S in 'rl'}
+    return grasp.rifle(H, grips('b', human.person('b')) if k == 'a' else None)
 CACHE = os.environ.get('ZARBA_TMP', '/tmp/claude-0/s/327318189982/scratchpad/work/human')
 class Body:
     """posed body of soldier k with everything needed to dress it"""

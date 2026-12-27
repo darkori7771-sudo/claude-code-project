@@ -39,6 +39,7 @@ func _ui() -> void:
 		else:
 			main.menu._close()
 			if q.size() > 1: main.menu.wid = q[1]
+			if q[0] == "home" and q.size() > 1: Game.p.prim = q[1]; main.menu.sol.gun_id = ""; main.menu.sol.arm(q[1], 0)
 			main.menu.open(q[0])
 		for i in 3: await get_tree().process_frame
 		main.menu.pages_t = 1.0; main.menu.queue_redraw(); await get_tree().process_frame

@@ -41,7 +41,7 @@ SMALL = ('metal_', 'concrete_', 'carpet_n', 'dome_n', 'burlap_', 'noise', 'items
 for f in [q for e in ('png', 'webp', 'jpg') for q in glob.glob(ROOT + '/assets/tex/*.' + e)]: r = os.path.relpath(f, ROOT); tex(r, lim=512 if os.path.basename(f).startswith(SMALL) else 0)
 for f in glob.glob(ROOT + '/assets/map/lm?.webp'): tex(os.path.relpath(f, ROOT), mip='false')
 for f in glob.glob(ROOT + '/assets/map/probe.png') + glob.glob(ROOT + '/assets/map/surf.png'): tex(os.path.relpath(f, ROOT), mode=0, mip='false')
-LIM = {'w_barq_n': 1024, 'w_sher_n': 1024, 'w_mor_n': 1024, 'w_tufon_n': 1024, 'w_uqob_n': 1024, 'soldier_a_n': 1536, 'soldier_b_n': 1536, 'vm_arms_n': 1536}         # relief needs less detail than colour: keeps the download small
+LIM = {'w_barq_n': 1024, 'w_sher_n': 1024, 'w_mor_n': 1024, 'w_tufon_n': 1024, 'w_uqob_n': 1024, 'soldier_a_n': 1024, 'soldier_b_n': 1024}         # relief needs less detail than colour. Only powers of two: phones that must unpack ASTC in software cannot handle other sizes
 for f in [q for e in ('png', 'webp', 'jpg') for q in glob.glob(ROOT + '/assets/models/*.' + e)]: b = os.path.basename(f); tex(os.path.relpath(f, ROOT), lim=LIM.get(os.path.splitext(b)[0], 0 if not b.startswith('items') else 1024))
 for f in glob.glob(ROOT + '/assets/*.png') + [ROOT + '/icon.png']: tex(os.path.relpath(f, ROOT), mode=0, hq='false', mip='false')
 for f in glob.glob(ROOT + '/assets/ui/*.png'): tex(os.path.relpath(f, ROOT), mode=0, hq='false', mip='true')
