@@ -55,7 +55,7 @@ func _poses() -> void:
 	for q in Game.tests.poses.split(","):
 		var k: PackedStringArray = q.split(":"); if p.w().id != k[0]:
 			p.inv[0] = {"id": k[0], "ammo": 20, "res": 60, "lvl": 1}; p.cur = 0; p.vm.equip(k[0], int(Game.tests.get("skin", "0")))
-		p.ads = k[1] == "ads"; p.vm.ads = 1.0 if p.ads else 0.0; p.draw_t = 0.0; p.rl = 0.0; p.use_t = 0.0; p.vm.bomb_on = k[1] == "bomb"; p.vm.low = 1.0 if k[1] in ["bomb", "nade", "med"] else 0.0; p.fov = float(p.wd().zoom) if p.ads else 72.0; p.vm.slash = 9.0; p.vm.nade_t = 9.0; p.vm.pump = 9.0; p.vm.kick = 0.0; p.vm.kickv = 0.0
+		p.ads = k[1] == "ads"; p.vm.ads = 1.0 if p.ads else 0.0; p.draw_t = 0.0; p.rl = 0.0; p.use_t = 0.0; p.vm.bomb_on = k[1] == "bomb"; p.vm.low = 1.0 if k[1] in ["bomb", "nade", "med"] else 0.0; p.fov = float(p.wd().zoom) if p.ads else Player.FOV; p.vm.slash = 9.0; p.vm.nade_t = 9.0; p.vm.pump = 9.0; p.vm.kick = 0.0; p.vm.kickv = 0.0
 		if k[1].begins_with("r") and k[1].substr(1).is_valid_int(): p.rl_max = 1.0; p.rl = 1.0 - float(k[1].substr(1)) / 100.0
 		if k[1] == "stab": p.vm.slash = 0.36; p.vm.slash_k = 1
 		if k[1] == "cut": p.vm.slash = 0.36; p.vm.slash_k = 0
@@ -147,8 +147,8 @@ func _show(v: Viewport) -> void:
 			var a := E[i]; var to := Vector3(-3.4 + (i % 2) * 0.95, 0, 14) - a.global_position; to.y = 0; _drive(a, dt, to.normalized(), atan2(-to.x, -to.z), false)
 		await get_tree().physics_frame
 	# first person
-	p.reset(Vector3(0.7, 0.05, 9.4), 0.0); p.draw_t = 0.0; p.cam.current = true; cam3.queue_free(); ar.hud.visible = true; ar.hud.refresh(); p.touch.visible = true
-	var P := [Vector3(-1.9, 0.05, 3.4), Vector3(3.6, 0.05, 2.0), Vector3(3.0, 0.05, -2.6), Vector3(-3.2, 0.05, -0.6), Vector3(-4.4, 0.05, 1.6), Vector3(5.0, 0.05, -1.0)]; var side: Array[float] = [1.0, -1.0, 1.0, 1.0, 1.0, -1.0]
+	p.reset(Vector3(0.7, 0.05, 9.4), 0.0); p.draw_t = 0.0; p.light = LightGrid.at(p.global_position); p.cam.current = true; cam3.queue_free(); ar.hud.visible = true; ar.hud.refresh(); p.touch.visible = true
+	var P := [Vector3(-1.5, 0.05, 4.3), Vector3(2.9, 0.05, 3.7), Vector3(2.7, 0.05, 1.0), Vector3(-2.9, 0.05, 1.4), Vector3(-3.8, 0.05, 3.0), Vector3(4.3, 0.05, 1.6)]; var side: Array[float] = [1.0, -1.0, 1.0, 1.0, 1.0, -1.0]
 	for i in E.size(): E[i].reset(P[i], PI); E[i].spawn_t = 0.0
 	tm = 0.0; var thrown := false; var rel := false; var again := false
 	while tm < 16.2:

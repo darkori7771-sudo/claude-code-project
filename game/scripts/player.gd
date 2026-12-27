@@ -1,9 +1,10 @@
 class_name Player
 extends Actor
+const FOV := 66.0                                      # vertical; wide phone screens make it about 105 degrees across
 var cam := Camera3D.new(); var vm := ViewModel.new(); var touch: TouchPad; var hud: Hud
-var ads := false; var rec := Vector2.ZERO; var rec_t := Vector2.ZERO; var shake := 0.0; var auto_t := 0.0; var aim_at: Actor; var fov := 72.0; var use_hold := 0.0; var using := ""; var dead_t := 0.0; var spec: Actor; var killer: Actor; var kick_fov := 0.0; var semi := false; var land_k := 0.0; var bot := false; var brain: Node
+var ads := false; var rec := Vector2.ZERO; var rec_t := Vector2.ZERO; var shake := 0.0; var auto_t := 0.0; var aim_at: Actor; var fov := FOV; var use_hold := 0.0; var using := ""; var dead_t := 0.0; var spec: Actor; var killer: Actor; var kick_fov := 0.0; var semi := false; var land_k := 0.0; var bot := false; var brain: Node
 func _ready() -> void:
-	is_player = true; add_child(cam); cam.near = 0.04; cam.far = 260.0; cam.fov = 72.0; cam.cull_mask = 3; cam.current = true; cam.add_child(vm); vm.pl = self
+	is_player = true; add_child(cam); cam.near = 0.04; cam.far = 260.0; cam.fov = FOV; cam.cull_mask = 3; cam.current = true; cam.add_child(vm); vm.pl = self
 func on_select() -> void: ads = false; vm.equip(w().id, Game.skin(w().id)); Sfx.play("draw" if w().id != "kord" else "knife_out", -10.0)
 func reset(p: Vector3, y: float, full := true) -> void: super(p, y, full); ads = false; rec = Vector2.ZERO; rec_t = Vector2.ZERO; vm.equip(w().id, Game.skin(w().id)); killer = null; spec = null; use_hold = 0.0; using = ""; cam.rotation = Vector3.ZERO; cam.position = Vector3(0, 1.6, 0); hud.refresh()
 func tick(dt: float, frozen: bool) -> void:
@@ -17,10 +18,10 @@ func tick(dt: float, frozen: bool) -> void:
 	walk(dt, wish, j); tick_weapon(dt); _actions(dt, frozen); _fire(dt, frozen)
 	land_k = lerpf(land_k, 0.0, 1.0 - exp(-dt * 9.0)); shake = maxf(0.0, shake - dt * 2.4); rec = rec.lerp(rec_t, 1.0 - exp(-dt * 26.0)); rec_t = rec_t.lerp(Vector2.ZERO, 1.0 - exp(-dt * (5.0 if cd > 0.0 else 9.0)))
 	var sh := shake * shake * 0.05; cam.position = Vector3(0, eye().y - global_position.y - land_k * 0.12 + sin(foot * 3.3) * 0.012, 0); cam.rotation = Vector3(pitch + rec.y + randf_range(-sh, sh), yaw + rec.x + randf_range(-sh, sh), randf_range(-sh, sh) * 0.6)
-	var zt := float(wd().zoom) if ads and vm.ads > 0.25 else 72.0; fov = lerpf(fov, zt, 1.0 - exp(-dt * 14.0)); kick_fov = lerpf(kick_fov, 0.0, 1.0 - exp(-dt * 16.0)); cam.fov = fov + kick_fov; vm.tick(dt)
+	var zt := float(wd().zoom) if ads and vm.ads > 0.25 else FOV; fov = lerpf(fov, zt, 1.0 - exp(-dt * 14.0)); kick_fov = lerpf(kick_fov, 0.0, 1.0 - exp(-dt * 16.0)); cam.fov = fov + kick_fov; vm.tick(dt)
 func _land(a: float) -> void: super(a); land_k = clampf(a, 0.3, 1.0)
 func _look(dt: float) -> void:
-	var d := touch.take_look(); var vh := get_viewport().get_visible_rect().size.y; var k := deg_to_rad(230.0) / vh * float(Game.s.sens_ads if ads else Game.s.sens) * 1.7 * (cam.fov / 72.0 if ads else 1.0); aim_at = null; var best := deg_to_rad(6.0); var f := fwd()
+	var d := touch.take_look(); var vh := get_viewport().get_visible_rect().size.y; var k := deg_to_rad(230.0) / vh * float(Game.s.sens_ads if ads else Game.s.sens) * 1.7 * (cam.fov / FOV if ads else 1.0); aim_at = null; var best := deg_to_rad(6.0); var f := fwd()
 	for a in ar.actors:
 		if a.alive and ar.enemies(self, a):
 			var v := a.chest_p() - eye(); var an := f.angle_to(v); if an < best and v.length() < 55.0 and ar.visible(eye(), a.chest_p()): best = an; aim_at = a
@@ -79,7 +80,7 @@ func _throw_snd() -> void:
 	Sfx.play("pin", -5.0); ar.later(0.20, func() -> void: Sfx.play("throw", -7.0, randf_range(0.95, 1.05))); ar.later(0.40, func() -> void: Sfx.play("lever", -15.0, randf_range(0.95, 1.1)))
 func die(from: Actor, wid: String, head: bool) -> void: killer = from; dead_t = 0.0; ads = false; vm.visible = false; vm.bomb_on = false; ar.later(0.38, func() -> void: Sfx.play("fall%d" % (randi() % 4), -3.0)); super(from, wid, head)
 func _dead(dt: float) -> void:
-	dead_t += dt; touch.take_look(); cam.fov = lerpf(cam.fov, 72.0, 1.0 - exp(-dt * 6.0)); vm.visible = false
+	dead_t += dt; touch.take_look(); cam.fov = lerpf(cam.fov, FOV, 1.0 - exp(-dt * 6.0)); vm.visible = false
 	if dead_t < 1.6 or ar.mode != "bomb":
 		cam.position = cam.position.lerp(Vector3(0, 0.38, 0), 1.0 - exp(-dt * 6.0)); cam.rotation.z = lerp_angle(cam.rotation.z, 0.7, 1.0 - exp(-dt * 5.0))
 		if killer and killer != self and dead_t > 0.25: var v := (killer.chest_p() - cam.global_position); cam.rotation.y = lerp_angle(cam.rotation.y, atan2(-v.x, -v.z), 1.0 - exp(-dt * 5.0)); cam.rotation.x = lerp_angle(cam.rotation.x, asin(clampf(v.normalized().y, -1, 1)), 1.0 - exp(-dt * 5.0))

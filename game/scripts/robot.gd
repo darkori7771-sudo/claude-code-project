@@ -8,7 +8,7 @@ func tick(dt: float) -> void:
 	if ar.round_n != last_round: last_round = ar.round_n; route = []; goal = Vector3.INF
 	var f := p.fwd(); foe = null; var bd := 1e9
 	for a in ar.actors: if a.alive and a.spawn_t <= 0.0 and ar.enemies(p, a): var v := a.chest_p() - p.eye(); var d := v.length(); if d < 50.0 and f.dot(v / d) > (0.15 if d > 6 else -0.5) and (ar.visible(p.eye(), a.chest_p()) or ar.visible(p.eye(), a.head_p())) and d < bd: bd = d; foe = a
-	var want := Vector3.ZERO; var k := deg_to_rad(230.0) / ar.get_viewport().get_visible_rect().size.y * float(Game.s.sens_ads if p.ads else Game.s.sens) * 1.7 * (p.cam.fov / 72.0 if p.ads else 1.0); var ty := p.yaw; var tpi := 0.0; var sm := 5.0
+	var want := Vector3.ZERO; var k := deg_to_rad(230.0) / ar.get_viewport().get_visible_rect().size.y * float(Game.s.sens_ads if p.ads else Game.s.sens) * 1.7 * (p.cam.fov / Player.FOV if p.ads else 1.0); var ty := p.yaw; var tpi := 0.0; var sm := 5.0
 	if foe:
 		ft += dt; var aim := foe.chest_p().lerp(foe.head_p(), 0.62) + foe.velocity * 0.03 + Vector3(sin(t * 5.1), sin(t * 6.7), cos(t * 4.3)) * 0.045; var v := aim - p.eye(); ty = atan2(-v.x, -v.z); tpi = asin(clampf(v.normalized().y, -1, 1)); sm = 11.0; st -= dt; if st <= 0.0: st = randf_range(0.4, 1.0); side = -side
 		want = Vector3(-v.z, 0, v.x).normalized() * side * 0.8; if bd > 16.0 and not p.ads and p.rl <= 0.0 and ft > 0.25 and p.wd().cls != "knife": tp.tapped["ads"] = true
