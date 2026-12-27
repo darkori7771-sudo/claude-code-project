@@ -1,0 +1,28 @@
+What is inside this folder and whose it is
+
+ear-1.txt, ear-2.txt, ear-dec.txt, ear-join.txt
+  Vosk Tajik Speech Recognition Model 0.63, Alpha Cephei Inc. Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+  https://huggingface.co/alphacep/vosk-model-tajik
+  Changed: encoder weights reduced to 4 bits, joiner weights to 8 bits, files written as base64 text.
+
+voice-1.txt, voice-2.txt, and the recordings ../voice/l-*.mp3 made with them
+  Silero TTS v5_cis_base_nostress, Silero Team. MIT License (LICENSE_CIS), https://github.com/snakers4/silero-models
+  ONNX form taken from https://huggingface.co/LeCogito/tts-silero-v5-cis-base
+  Changed: weights stored in 8 bits, files written as base64 text.
+
+vad.txt
+  Silero VAD 6.3, Silero Team. MIT License, https://pypi.org/project/silero-vad/
+
+ort.js, ort-wasm-simd.wasm
+  ONNX Runtime Web 1.17.3, Microsoft Corporation. MIT License, https://www.npmjs.com/package/onnxruntime-web
+
+MIT License
+Copyright (c) 2020-present Silero Team (Silero VAD)
+Copyright (c) 2025-present Silero Team (Silero TTS CIS base models)
+Copyright (c) Microsoft Corporation (ONNX Runtime)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
