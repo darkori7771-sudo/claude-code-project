@@ -106,7 +106,7 @@ func _stage(what: String, p: Player, ar: Arena, v: Viewport) -> void:
 func _film() -> void:
 	"""--film=lobby or --film=from,to (match seconds); used with --write-movie"""
 	var v := get_viewport()
-	if Game.tests.film == "show": await _show(v); get_tree().quit(); return
+	if Game.tests.film in ["show", "nade"]: await _show(v); get_tree().quit(); return
 	if Game.tests.film == "lobby":
 		while main.menu == null: await get_tree().process_frame
 		Game.p.money = 48250; Game.p.lvl = 7; Game.p.xp = 640; Game.p.trophies = 720; Game.p.own = ["barq", "sher", "mor", "tufon", "palang", "kord"]; Game.p.up = {"barq": 4, "sher": 2}; main.menu._close(); main.menu.open("home")
@@ -127,8 +127,9 @@ func _film() -> void:
 func _drive(a: Bot, dt: float, wish: Vector3, face: float, alert: bool) -> void:
 	a.yaw = lerp_angle(a.yaw, face, 1.0 - exp(-dt * 9.0)); a.walk(dt, wish, false); a.sol.rotation.y = a.yaw; a.light = LightGrid.at(a.global_position); a.sol.light(a.light); a.sol.tree.active = true
 	if a.sol.move(a.hvel, a.crouch, true, a.yaw, dt, alert): a.boot()
+const NADE := Vector3(-0.65, 0.05, 2.3); const RING: Array[Vector3] = [Vector3(-1.5, 0, -0.5), Vector3(0.3, 0, -1.7), Vector3(1.5, 0, -0.2), Vector3(-0.5, 0, 1.4)]       # where the grenade lands and who stands around it
 func _show(v: Viewport) -> void:
-	"""--film=show: a squad runs past, then the player shoots, reloads and throws a grenade. Everything is the real game, only the order of events is staged"""
+	"""--film=show: a squad runs past, then the player shoots, reloads and throws a grenade (--film=nade: only the grenade). Everything is the real game, only the order of events is staged"""
 	v.disable_3d = true
 	while main.arena == null or main.arena.space == null: await get_tree().process_frame
 	var ar: Arena = main.arena; var p := ar.player; ar.timer = 0.05
@@ -141,8 +142,8 @@ func _show(v: Viewport) -> void:
 	var dt := 1.0 / 60.0; var cam3 := Camera3D.new(); ar.add_child(cam3); cam3.fov = 48.0; cam3.look_at_from_position(Vector3(0.5, 1.18, 8.9), Vector3(-2.5, 1.02, 0.5)); cam3.current = true; ar.hud.visible = false; p.touch.visible = false
 	for i in E.size(): E[i].reset(Vector3(-3.6 + (i % 2) * 0.95, 0.05, -5.2 - i * 1.5), PI)
 	for i in 6: await get_tree().physics_frame
-	v.disable_3d = false; var tm := 0.0
-	while tm < 4.4:
+	v.disable_3d = false; var tm := 0.0; var only := String(Game.tests.film) == "nade"
+	while tm < 4.4 and not only:
 		tm += dt; ar.now += dt; cam3.look_at(Vector3(lerpf(-2.5, -2.2, tm / 4.4), 1.02, lerpf(0.5, 2.8, tm / 4.4)))
 		for i in E.size():
 			var a := E[i]; var to := Vector3(-3.4 + (i % 2) * 0.95, 0, 14) - a.global_position; to.y = 0; _drive(a, dt, to.normalized(), atan2(-to.x, -to.z), false)
@@ -152,24 +153,29 @@ func _show(v: Viewport) -> void:
 	var P := [Vector3(-1.5, 0.05, 4.3), Vector3(2.9, 0.05, 3.7), Vector3(2.7, 0.05, 1.0), Vector3(-2.9, 0.05, 1.4), Vector3(-3.8, 0.05, 3.0), Vector3(4.3, 0.05, 1.6)]; var side: Array[float] = [1.0, -1.0, 1.0, 1.0, 1.0, -1.0]
 	for i in E.size(): E[i].reset(P[i], PI); E[i].spawn_t = 0.0
 	tm = 0.0; var thrown := false; var rel := false; var again := false; var stop := 26.0
+	if only:
+		rel = true; p.yaw = 0.12; Game.s.autofire = false
+		while E.size() > 4: var x: Bot = E.pop_back(); x.alive = false; x.visible = false; x.collision_layer = 0; x.global_position = far
+		for i in 4: E[i].reset(NADE + RING[i], PI); E[i].spawn_t = 0.0
 	while tm < stop:
 		tm += dt; ar.now += dt; var foe: Bot = null
 		for i in range(ar.timers.size() - 1, -1, -1): ar.timers[i].t -= dt; if ar.timers[i].t <= 0.0: var f: Callable = ar.timers[i].f; ar.timers.remove_at(i); f.call()
 		for i in E.size():
 			var a := E[i]; if not a.alive: continue
 			if foe == null: foe = a
-			var to := p.global_position - a.global_position; to.y = 0; var home: Vector3 = (P[i] if not again else Vector3(-2.6 - i * 0.95, 0.05, -2.4 - (i % 2) * 1.3)) + Vector3(-to.z, 0, to.x).normalized() * side[i] * sin(tm * 1.9 + i * 1.3) * (1.5 if not again else 0.5); var wish: Vector3 = ((home - a.global_position) * Vector3(1, 0, 1) * 2.2).limit_length(0.95); _drive(a, dt, wish, atan2(-to.x, -to.z), true)
+			var to := p.global_position - a.global_position; to.y = 0; var home: Vector3 = (P[i] if not (again or only) else NADE + RING[i % 4]) + Vector3(-to.z, 0, to.x).normalized() * side[i] * sin(tm * 1.9 + i * 1.3) * (1.5 if not (again or only) else 0.5); var wish: Vector3 = ((home - a.global_position) * Vector3(1, 0, 1) * 2.2).limit_length(0.95); _drive(a, dt, wish, atan2(-to.x, -to.z), true)
 		if foe and tm > 0.7 and not rel and not again:
 			var to := foe.chest_p().lerp(foe.head_p(), 0.12) + foe.hvel * 0.04 - p.eye(); p.yaw = lerp_angle(p.yaw, atan2(-to.x, -to.z), 1.0 - exp(-dt * 6.0)); p.pitch = lerpf(p.pitch, asin(to.normalized().y), 1.0 - exp(-dt * 6.0))
 		elif foe == null and not rel and not again and tm > 1.0: rel = true; p.touch.tapped["reload"] = true
 		if rel and not again:
-			p.yaw = lerp_angle(p.yaw, 0.22, dt * 2.0); p.pitch = lerpf(p.pitch, 0.0, dt * 2.0)
-			if p.rl <= 0.0 and tm > 3.0 and int(p.w().ammo) == int(p.wd().mag):
+			p.yaw = lerp_angle(p.yaw, 0.12 if only else 0.22, dt * 2.0); p.pitch = lerpf(p.pitch, 0.0, dt * 2.0)
+			if p.rl <= 0.0 and tm > (1.5 if only else 3.0) and int(p.w().ammo) == int(p.wd().mag):
 				again = true; Game.s.autofire = false
-				for i in 4: E[i].reset(Vector3(-2.6 - i * 0.95, 0.05, -2.4 - (i % 2) * 1.3), PI); side[i] = 1.0; E[i].spawn_t = 0.0
+				if not only: for i in 4: E[i].reset(NADE + RING[i], PI); side[i] = 1.0; E[i].spawn_t = 0.0
 		if again and not thrown: thrown = true; p.touch.tapped["nade"] = true
-		if again: p.yaw = lerp_angle(p.yaw, 0.32, dt * 6.0); p.pitch = lerpf(p.pitch, -0.06, dt * 6.0)
-		p.tick(dt, false); ar._items(dt); if thrown and ar.items.is_empty() and p.vm.nade_t >= 1.0 and p.vm.nade_t < 2.0: stop = minf(stop, tm + 3.4)
+		if again: p.yaw = lerp_angle(p.yaw, 0.12, dt * 6.0); p.pitch = lerpf(p.pitch, -0.10, dt * 6.0)
+		p.tick(dt, false); if not ar.items.is_empty() and Game.tests.has("where"): print("NADE ", ar.items[0].n.global_position, " t ", ar.items[0].t)
+		ar._items(dt); if thrown and ar.items.is_empty() and p.vm.nade_t >= 1.0 and p.vm.nade_t < 2.0: stop = minf(stop, tm + 3.4)
 		await get_tree().physics_frame
 var bad := 0
 func _ok(n: String, c: bool, info := "") -> void:

@@ -225,7 +225,7 @@ func _items(dt: float) -> void:
 		if h: b = h.position + h.normal * 0.05; var im := absf(v.dot(h.normal)); v = v.bounce(h.normal) * (0.46 if im > 1.5 else 0.2); v = v.lerp(v.slide(h.normal), 0.25); if im > 1.6 and q.b <= 0.0: q.b = 0.12; Sfx.at("bounce%d" % mini(int(q.get("hits", 0)), 3), b, -5.0, randf_range(0.92, 1.08), 4.5); q.hits = int(q.get("hits", 0)) + 1
 		q.v = v; n.global_position = b; n.rotate(Vector3(0.7, 0.2, 0.5).normalized(), minf(v.length(), 9.0) * dt * 1.6); Models.light(Models.meshes(n), LightGrid.at(b))
 		if q.t <= 0.0:
-			if q.k == "grenade": fx.explosion(b + Vector3.UP * 0.2); explode(b, q.a, 6.6, 150.0)
+			if q.k == "grenade": fx.explosion(b + Vector3.UP * 0.2); explode(b, q.a, 6.6, 230.0)
 			else: fx.smoke(b)
 			n.queue_free(); items.remove_at(i)
 func on_death(v: Actor, k: Actor, id: String, head: bool) -> void:
