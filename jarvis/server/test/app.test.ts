@@ -1,0 +1,372 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, describe, test } from "node:test";
+import WebSocket from "ws";
+import { type App, buildApp } from "../src/app.ts";
+import { claudeStub, elevenStub, hookStub, type Reply } from "./stubs.ts";
+
+const PASSWORD = "a-long-password";
+const cleanups: (() => unknown)[] = [];
+after(async () => { for (const c of cleanups.reverse()) await c(); });
+
+async function start(script: (b: any, n: number) => Reply, opts: { eleven?: boolean; noKey?: boolean } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jarvis-test-"));
+  const claude = await claudeStub(script);
+  const eleven = await elevenStub();
+  const env = { ...(opts.noKey ? {} : { ANTHROPIC_API_KEY: "sk-test-claude" }), ...(opts.eleven ? { ELEVENLABS_API_KEY: "el-test-key" } : {}) };
+  const app = await buildApp({ host: "127.0.0.1", port: 0, dataDir: dir, webDir: "/nonexistent", publicUrl: null, masterKey: null, setupToken: "setup", speechUrl: null, elevenBase: eleven.url, anthropicBase: claude.url, youtubeBase: "http://127.0.0.1:1" }, env);
+  const base = await app.server.listen({ host: "127.0.0.1", port: 0 });
+  cleanups.push(async () => { await app.close(); claude.close(); eleven.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const setup = await fetch(`${base}/api/setup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "setup", password: PASSWORD }) });
+  const cookie = setup.headers.get("set-cookie")!.split(";")[0]!;
+  const api = async (method: string, url: string, body?: unknown) => {
+    const r = await fetch(base + url, { method, headers: { cookie, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: (await r.json()) as any };
+  };
+  return { app, base, cookie, claude, eleven, api, dir };
+}
+
+class Client {
+  events: any[] = [];
+  audio: Buffer[] = [];
+  private waiters: (() => void)[] = [];
+  private constructor(readonly ws: WebSocket) {
+    ws.on("message", (d: Buffer, bin) => { if (bin) this.audio.push(d); else this.events.push(JSON.parse(d.toString())); this.waiters.splice(0).forEach((w) => w()); });
+  }
+  static async open(base: string, cookie: string): Promise<Client> {
+    const c = new Client(new WebSocket(`${base.replace("http", "ws")}/ws`, { headers: { cookie } }));
+    await new Promise((r, j) => { c.ws.once("open", r); c.ws.once("error", j); });
+    cleanups.push(() => c.ws.terminate());
+    return c;
+  }
+  send(m: object): void { this.ws.send(JSON.stringify(m)); }
+  async wait(pred: (e: any) => boolean, from = 0, ms = 4000): Promise<any> {
+    const until = Date.now() + ms;
+    for (;;) {
+      const hit = this.events.slice(from).find(pred);
+      if (hit) return hit;
+      if (Date.now() > until) throw new Error(`timeout; got ${JSON.stringify(this.events.slice(-12))}`);
+      await Promise.race([new Promise<void>((r) => this.waiters.push(r)), new Promise((r) => setTimeout(r, 100))]);
+    }
+  }
+  text(): string { return this.events.filter((e) => e.type === "delta").map((e) => e.text).join(""); }
+}
+
+describe("access", () => {
+  test("only the owner gets in", async () => {
+    const { base, cookie, app } = await start(() => ({ text: "x" }));
+    assert.equal((await fetch(`${base}/api/settings`)).status, 401);
+    const again = await fetch(`${base}/api/setup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "setup", password: "another-password" }) });
+    assert.equal(again.status, 403);
+    await assert.rejects(Client.open(base, "jarvis_session=nope"));
+    const evil = new WebSocket(`${base.replace("http", "ws")}/ws`, { headers: { cookie, origin: "https://evil.example" } });
+    await new Promise<void>((r) => { evil.on("error", () => r()); evil.on("open", () => { throw new Error("foreign origin accepted"); }); });
+    const csrf = await fetch(`${base}/api/memories`, { method: "DELETE", headers: { cookie, origin: "https://evil.example" } });
+    assert.equal(csrf.status, 403);
+    assert.ok(!JSON.stringify(app.services.db.all("SELECT * FROM sessions")).includes(cookie.split("=")[1]!), "session token must be stored hashed");
+  });
+
+  test("password guessing is rate limited", async () => {
+    const { base } = await start(() => ({ text: "x" }));
+    const codes: number[] = [];
+    for (let i = 0; i < 10; i++) codes.push((await fetch(`${base}/api/login`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"password":"wrong"}' })).status);
+    assert.equal(codes[0], 403);
+    assert.equal(codes.at(-1), 429);
+  });
+
+  test("API keys are encrypted at rest and never returned", async () => {
+    const { api, dir, app } = await start(() => ({ text: "x" }), { noKey: true });
+    const secret = "sk-ant-very-secret-value-1234";
+    assert.equal((await api("PUT", "/api/services/keys/anthropic", { value: secret })).body.hint, "…1234");
+    assert.ok(!JSON.stringify((await api("GET", "/api/services")).body).includes(secret));
+    app.services.db.raw.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    assert.ok(!fs.readFileSync(path.join(dir, "jarvis.db")).includes(secret));
+    assert.equal(app.services.vault.get("anthropic"), secret);
+  });
+});
+
+describe("conversation", () => {
+  test("answers, keeps an append-only transcript and shows sources", async () => {
+    const { base, cookie, claude, api } = await start((_b, n) => ({ text: n === 1 ? "Салом, ҷаноб!" : "Бале.", cite: { url: "https://khovar.tj/x", title: "Ховар" } }));
+    const c = await Client.open(base, cookie);
+    c.send({ type: "text", text: "Салом" });
+    await c.wait((e) => e.type === "turn_end");
+    assert.equal(c.text(), "Салом, ҷаноб!");
+    assert.deepEqual((await c.wait((e) => e.type === "sources")).sources, [{ url: "https://khovar.tj/x", title: "Ховар" }]);
+    const n = c.events.length;
+    c.send({ type: "text", text: "Боз" });
+    await c.wait((e) => e.type === "turn_end", n);
+    const [a, b] = claude.requests;
+    assert.deepEqual(b.messages.slice(0, a.messages.length), a.messages, "earlier messages must be replayed byte for byte");
+    assert.deepEqual([b.system, b.tools], [a.system, a.tools]);
+    assert.equal(b.messages[1].content[0].type, "thinking");
+    assert.equal(b.messages[1].content[0].signature, "sig-1");
+    assert.equal(a.model, "claude-opus-5-6");
+    assert.equal(a.fallbacks, "default");
+    assert.match(a.betaHeader, /server-side-fallback/);
+    assert.match(a.messages[0].content[0].text, /Reply language: Tajik/);
+    const list = (await api("GET", "/api/conversations")).body;
+    assert.equal(list[0].title, "Салом");
+    assert.equal((await api("GET", `/api/conversations/${list[0].id}`)).body.length, 4);
+    assert.equal((await api("GET", "/api/conversations?q=ҷаноб")).body.length, 1);
+  });
+
+  test("says plainly that a key is missing instead of answering", async () => {
+    const { base, cookie, app } = await start(() => ({ text: "x" }), { noKey: true });
+    const c = await Client.open(base, cookie);
+    c.send({ type: "text", text: "Салом" });
+    assert.equal((await c.wait((e) => e.type === "error")).code, "no_anthropic_key");
+    assert.equal(app.services.db.get<{ n: number }>("SELECT count(*) n FROM conversations")!.n, 0);
+  });
+
+  test("memory survives into the next conversation", async () => {
+    const { base, cookie, claude } = await start((_b, n) => n === 1 ? { tools: [{ name: "remember", input: { category: "preference", content: "Чойи кабудро дӯст медорад" } }] } : { text: "Дар хотир гирифтам." });
+    const c = await Client.open(base, cookie);
+    c.send({ type: "text", text: "Ман чойи кабудро дӯст медорам" });
+    await c.wait((e) => e.type === "turn_end");
+    assert.equal(JSON.parse(claude.requests[1].messages.at(-1).content[0].content).saved, true);
+    c.send({ type: "open", conversationId: null });
+    const n = c.events.length;
+    c.send({ type: "text", text: "Салом" });
+    await c.wait((e) => e.type === "turn_end", n);
+    assert.match(claude.requests[2].system[0].text, /Чойи кабудро дӯст медорад/);
+    assert.equal(claude.requests[2].messages.length, 1);
+  });
+
+  test("bad tool input is returned to Claude, not executed", async () => {
+    const { base, cookie, claude, app } = await start((_b, n) => n === 1 ? { tools: [{ name: "create_reminder", input: { text: "x", local_time: "пагоҳ" } }] } : { text: "Кай?" });
+    const c = await Client.open(base, cookie);
+    c.send({ type: "text", text: "Ёд кун" });
+    await c.wait((e) => e.type === "turn_end");
+    assert.equal(claude.requests[1].messages.at(-1).content[0].is_error, true);
+    assert.equal(app.services.db.all("SELECT * FROM reminders").length, 0);
+  });
+
+  test("an action cut off by max_tokens is not performed and the chat stays usable", async () => {
+    const { base, cookie, app } = await start((_b, n) => n === 1 ? { text: "Менависам", tools: [{ name: "add_tasks", input: { tasks: [{ title: "a" }] } }], stop: "max_tokens" } : { text: "Хуб." });
+    const c = await Client.open(base, cookie);
+    c.send({ type: "text", text: "Нақша" });
+    assert.equal((await c.wait((e) => e.type === "error")).code, "truncated");
+    assert.equal(app.services.db.all("SELECT * FROM tasks").length, 0);
+    const n = c.events.length;
+    c.send({ type: "text", text: "Боз" });
+    assert.ok(!(await c.wait((e) => e.type === "turn_end", n)).failed);
+  });
+
+  test("a call left open by a crash is repaired", async () => {
+    const { base, cookie, app } = await start(() => ({ text: "Хуб." }));
+    const id = app.agent.createConversation();
+    const put = (role: string, content: object[]) => app.services.db.run("INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)", id, role, JSON.stringify(content), "2026-01-01");
+    put("user", [{ type: "text", text: "a" }]);
+    put("assistant", [{ type: "tool_use", id: "toolu_dead", name: "list_tasks", input: {} }]);
+    const c = await Client.open(base, cookie);
+    c.send({ type: "open", conversationId: id });
+    c.send({ type: "text", text: "Боз" });
+    assert.ok(!(await c.wait((e) => e.type === "turn_end")).failed);
+  });
+});
+
+describe("actions in the outside world", () => {
+  const script = (_b: any, n: number): Reply => n % 2 === 1 ? { text: "Як лаҳза.", tools: [{ name: "run_automation", input: { name: "telegram", data: { to: "Алӣ", text: "Салом" }, summary: "Ба Алӣ паёми «Салом» фиристода мешавад" } }] } : { text: "Анҷом." };
+  const prepare = async (status = 200) => {
+    const hook = await hookStub(status);
+    cleanups.push(hook.close);
+    const x = await start(script);
+    const r = await x.api("POST", "/api/automations", { name: "telegram", description: "Send a Telegram message. data: {to, text}", url: hook.url, auth_header: "X-Token: s3cret" });
+    assert.equal(r.status, 200);
+    return { ...x, hook, c: await Client.open(x.base, x.cookie) };
+  };
+  const result = (x: { claude: { requests: any[] } }) => x.claude.requests[1].messages.at(-1).content[0];
+
+  test("runs only after approval, with the secret header", async () => {
+    const x = await prepare();
+    x.c.send({ type: "text", text: "Ба Алӣ салом гӯй" });
+    const ask = await x.c.wait((e) => e.type === "confirm");
+    assert.match(ask.title, /Алӣ/);
+    assert.equal(x.hook.calls.length, 0);
+    x.c.send({ type: "confirm", id: ask.id, approve: true });
+    await x.c.wait((e) => e.type === "turn_end");
+    assert.deepEqual(x.hook.calls[0]!.body, { to: "Алӣ", text: "Салом" });
+    assert.equal(x.hook.calls[0]!.headers["x-token"], "s3cret");
+    assert.equal(result(x).is_error, false);
+  });
+
+  test("a refusal reaches Claude as not performed", async () => {
+    const x = await prepare();
+    x.c.send({ type: "text", text: "Ба Алӣ салом гӯй" });
+    x.c.send({ type: "confirm", id: (await x.c.wait((e) => e.type === "confirm")).id, approve: false });
+    await x.c.wait((e) => e.type === "turn_end");
+    assert.equal(x.hook.calls.length, 0);
+    assert.match(result(x).content, /NOT performed/);
+    assert.equal((await x.api("GET", "/api/actions")).body[0].outcome, "declined");
+  });
+
+  test("a failing webhook is reported as a failure", async () => {
+    const x = await prepare(500);
+    x.c.send({ type: "text", text: "Ба Алӣ салом гӯй" });
+    x.c.send({ type: "confirm", id: (await x.c.wait((e) => e.type === "confirm")).id, approve: true });
+    await x.c.wait((e) => e.type === "turn_end");
+    assert.equal(result(x).is_error, true);
+    assert.match(result(x).content, /HTTP 500/);
+  });
+
+  test("losing the connection counts as a refusal", async () => {
+    const x = await prepare();
+    x.c.send({ type: "text", text: "Ба Алӣ салом гӯй" });
+    await x.c.wait((e) => e.type === "confirm");
+    x.c.ws.terminate();
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(x.hook.calls.length, 0);
+  });
+});
+
+describe("voice", () => {
+  const mic = (c: Client) => { for (let i = 0; i < 10; i++) c.ws.send(Buffer.alloc(3200)); };
+
+  test("speech in, speech out, sentence by sentence, in Tajik", async () => {
+    const { base, cookie, claude, eleven } = await start(() => ({ text: "[chuckles] Салом, ҷаноб. Имрӯз 25 дараҷа гарм аст." }), { eleven: true });
+    const c = await Client.open(base, cookie);
+    c.send({ type: "mic_on" });
+    await c.wait((e) => e.type === "state" && e.state === "listening");
+    await new Promise((r) => setTimeout(r, 100));
+    mic(c);
+    eleven.partial("обу ҳаво");
+    eleven.commit("Обу ҳаво чӣ хел?");
+    await c.wait((e) => e.type === "audio_end");
+    assert.deepEqual(eleven.said, ["[chuckles] Салом, ҷаноб.", "Имрӯз бисту панҷ дараҷа гарм аст."]);
+    assert.equal(c.text(), "Салом, ҷаноб. Имрӯз 25 дараҷа гарм аст.");
+    assert.equal(c.audio[0]!.readUInt32LE(4), 24000);
+    assert.equal(eleven.ttsQueries[0]!.get("model_id"), "eleven_v4_turbo");
+    assert.equal(eleven.ttsQueries[0]!.get("language_code"), "tg");
+    assert.equal(eleven.sttQueries[0]!.get("model_id"), "scribe_v3_live");
+    assert.equal(eleven.sttQueries[0]!.get("language_code"), "tg");
+    assert.ok(eleven.audioBytes > 0);
+    assert.match(claude.requests[0].messages[0].content[0].text, /Channel: voice/);
+    assert.equal(claude.requests[0].output_config.effort, "low");
+  });
+
+  test("the owner can interrupt; echo of JARVIS's own voice cannot", async () => {
+    const long = "Имрӯз дар Душанбе ҳаво гарм ва офтобӣ аст. " + "Пагоҳ бошад борони сабук меборад ва шамол мевазад. ".repeat(20);
+    const { base, cookie, claude, eleven } = await start((_b, n) => (n === 1 ? { text: long, delayMs: 15 } : { text: "Хуб." }), { eleven: true });
+    const c = await Client.open(base, cookie);
+    c.send({ type: "mic_on" });
+    await c.wait((e) => e.type === "state" && e.state === "listening");
+    await new Promise((r) => setTimeout(r, 100));
+    eleven.commit("Обу ҳаво?");
+    await c.wait((e) => e.type === "state" && e.state === "speaking");
+    eleven.partial("имруз дар душанбе хаво гарм");
+    await new Promise((r) => setTimeout(r, 150));
+    assert.ok(!c.events.some((e) => e.type === "stop_audio"), "echo must not interrupt");
+    eleven.partial("не ҷарвис дигар чиз");
+    await c.wait((e) => e.type === "stop_audio");
+    eleven.commit("Не, Ҷарвис, хабарҳоро гӯй");
+    await c.wait((e) => e.type === "turn_end" && !e.interrupted);
+    const m = claude.requests[1].messages;
+    assert.equal(m[1].role, "assistant");
+    assert.ok(m[1].content[0].text.length < long.length);
+    assert.match(m[2].content[0].text, /cut off your previous reply/);
+    assert.equal(m[2].content[1].text, "Не, хабарҳоро гӯй");
+  });
+
+  test("standby reacts only to the wake word", async () => {
+    const { base, cookie, claude, eleven, api } = await start(() => ({ text: "Соат нӯҳ." }), { eleven: true });
+    await api("PATCH", "/api/settings", { wakeWord: true });
+    const c = await Client.open(base, cookie);
+    const utter = () => { const b = Buffer.alloc(32000 * 3); for (let i = 16000; i < 32000; i++) b.writeInt16LE(Math.round(6000 * Math.sin(i / 7)), i * 2); for (let i = 0; i < b.length; i += 3200) c.ws.send(b.subarray(i, i + 3200)); };
+    c.send({ type: "mic_on", standby: true });
+    await c.wait((e) => e.type === "state" && e.state === "standby");
+    eleven.batchText = "мо дар бораи дигар чиз гап мезанем";
+    utter();
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(claude.requests.length, 0);
+    assert.ok(!JSON.stringify(c.events).includes("дигар чиз"), "overheard speech must not be shown or kept");
+    eleven.batchText = "Ҷарвис, соат чанд шуд?";
+    utter();
+    await c.wait((e) => e.type === "wake");
+    await c.wait((e) => e.type === "turn_end");
+    assert.equal(claude.requests[0].messages[0].content[1].text, "соат чанд шуд?");
+  });
+
+  test("a spoken yes approves, anything unclear does not", async () => {
+    const hook = await hookStub();
+    cleanups.push(hook.close);
+    const { base, cookie, eleven, api } = await start((b) => b.messages.at(-1).content[0].type === "tool_result" ? { text: "Шуд." } : { tools: [{ name: "run_automation", input: { name: "a", data: {}, summary: "Паём меравад" } }] }, { eleven: true });
+    await api("POST", "/api/automations", { name: "a", description: "test hook", url: hook.url });
+    const c = await Client.open(base, cookie);
+    c.send({ type: "mic_on" });
+    await c.wait((e) => e.type === "state" && e.state === "listening");
+    await new Promise((r) => setTimeout(r, 100));
+    eleven.commit("Паём фирист");
+    await c.wait((e) => e.type === "confirm");
+    eleven.commit("Бале");
+    assert.equal((await c.wait((e) => e.type === "confirm_done")).approved, true);
+    await c.wait((e) => e.type === "turn_end");
+    assert.equal(hook.calls.length, 1);
+    assert.ok(eleven.said.some((s) => s.includes("Тасдиқ мекунед?")), "the question must be spoken");
+    const n = c.events.length;
+    await new Promise((r) => setTimeout(r, 1300));
+    eleven.commit("Боз як паёми дигар фирист");
+    await c.wait((e) => e.type === "confirm", n);
+    eleven.commit("ҳа, лекин аввал матнашро иваз кун");
+    assert.equal((await c.wait((e) => e.type === "confirm_done", n)).approved, false);
+    assert.equal(hook.calls.length, 1);
+  });
+});
+
+describe("reminders and files", () => {
+  test("a due reminder reaches the client, a repeating one moves on, a missed one is shown later", async () => {
+    const { base, cookie, app } = await start(() => ({ text: "x" }));
+    const due = new Date(Date.now() - 1000).toISOString();
+    app.services.db.run("INSERT INTO reminders(text,due_at,repeat,created_at) VALUES('missed one',?,'none',?)", due, due);
+    await app.scheduler.tick();
+    assert.equal(app.services.db.get("SELECT delivery FROM reminders WHERE id=1")!.delivery, "missed");
+    const c = await Client.open(base, cookie);
+    assert.equal((await c.wait((e) => e.type === "reminder")).missed, true);
+    app.services.db.run("INSERT INTO reminders(text,due_at,repeat,created_at) VALUES('дору',?,'daily',?)", due, due);
+    await app.scheduler.tick();
+    await c.wait((e) => e.type === "reminder" && e.text === "дору");
+    const r = app.services.db.get("SELECT * FROM reminders WHERE id=2")!;
+    assert.equal(r.status, "pending");
+    assert.ok(r.due_at > new Date().toISOString());
+    assert.equal(r.delivery, "app:1 push:0");
+  });
+
+  const upload = async (base: string, cookie: string, name: string, type: string, data: Buffer) => {
+    const f = new FormData();
+    f.set("file", new Blob([new Uint8Array(data)], { type }), name);
+    const r = await fetch(`${base}/api/files`, { method: "POST", headers: { cookie }, body: f });
+    return { status: r.status, body: (await r.json()) as any };
+  };
+
+  test("files reach Claude as content; unsupported ones are refused", async () => {
+    const { base, cookie, claude } = await start(() => ({ text: "Дидам." }));
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    const img = await upload(base, cookie, "a.png", "image/png", png);
+    const txt = await upload(base, cookie, "нақша.txt", "text/plain", Buffer.from("Нақшаи рӯз"));
+    assert.equal(img.body.kind, "image");
+    assert.equal((await upload(base, cookie, "x.exe", "application/octet-stream", Buffer.from("MZ"))).body.code, "unsupported_file");
+    assert.equal((await fetch(`${base}/api/files/${img.body.id}`)).status, 401);
+    const c = await Client.open(base, cookie);
+    c.send({ type: "text", text: "Ин чист?", attachments: [img.body.id, txt.body.id] });
+    await c.wait((e) => e.type === "turn_end");
+    const kinds = claude.requests[0].messages[0].content.map((b: any) => b.type);
+    assert.deepEqual(kinds, ["text", "text", "image", "text", "text"]);
+    assert.match(claude.requests[0].messages[0].content[3].text, /Нақшаи рӯз/);
+  });
+
+  test("video becomes frames plus a transcript", async () => {
+    const { base, cookie, app, eleven } = await start(() => ({ text: "x" }), { eleven: true });
+    eleven.batchText = "Салом ба ҳама";
+    const file = path.join(os.tmpdir(), `jv-${process.pid}.mp4`);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=d=4:s=320x240", "-f", "lavfi", "-i", "sine=d=4", "-shortest", file]);
+    const v = await upload(base, cookie, "v.mp4", "video/mp4", fs.readFileSync(file));
+    fs.rmSync(file);
+    assert.equal(v.body.kind, "video", JSON.stringify(v.body));
+    const parts = JSON.parse(app.services.db.get("SELECT parts FROM attachments WHERE id=?", v.body.id)!.parts);
+    assert.equal(parts.filter((p: any) => p.t === "image").length, 4);
+    assert.match(parts[0].text, /Салом ба ҳама/);
+  });
+});

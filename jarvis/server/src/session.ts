@@ -1,0 +1,349 @@
+import crypto from "node:crypto";
+import type { Agent } from "./agent.ts";
+import { UserError } from "./agent.ts";
+import type { Services } from "./tools.ts";
+import type { Speech } from "./speech/index.ts";
+import { type Lang, SentenceSplitter, TagStripper, guessLang, isEcho, isStopCommand, matchWake, parseConsent, speakable, wordCount } from "./speech/text.ts";
+import type { SttStream, TtsStream } from "./speech/types.ts";
+import { Vad } from "./speech/vad.ts";
+
+export type State = "idle" | "standby" | "listening" | "thinking" | "speaking";
+export interface Wire { json(m: object): void; binary(b: Buffer): void }
+
+const ACTIVE_MS = 25_000; // after the wake word: how long follow-ups need no wake word
+const CONFIRM_MS = 120_000;
+const GREETING = { tg: "Лаббай, гӯш мекунам.", ru: "Слушаю.", en: "I'm listening.", auto: "Лаббай, гӯш мекунам." };
+
+const CONFIRM_Q = { tg: "Тасдиқ мекунед?", ru: "Подтверждаете?", en: "Do you confirm?", auto: "Тасдиқ мекунед?" };
+
+interface Turn { id: number; abort: AbortController; tts: TtsStream | null; spoken: string; done: Promise<void>; finish(): void; speaking: boolean }
+
+/**
+ * One connected client. Pipeline: microphone -> VAD / streaming STT -> Claude -> sentences -> TTS -> client.
+ * Any new utterance from the owner cancels whatever JARVIS is doing.
+ */
+export class Session {
+  conversationId: string | null = null;
+  private turn: Turn | null = null;
+  private turnSeq = 0;
+  private mic = false;
+  private stt: SttStream | null = null;
+  private wakeVad: Vad | null = null;
+  private wakeBusy = false;
+  private activeUntil = 0;
+  private wakeTimer: NodeJS.Timeout | null = null;
+  /** The client is still playing audio of this turn. */
+  private playing = false;
+  private lastSpoken = { text: "", until: 0 };
+  private pending = new Map<string, { resolve(ok: boolean): void; timer: NodeJS.Timeout }>();
+  private closed = false;
+
+  constructor(private s: Services, private agent: Agent, private speech: Speech, private wire: Wire) {}
+
+  // --- messages from the client --------------------------------------------
+  async handle(m: any): Promise<void> {
+    switch (m?.type) {
+      case "text": return this.submit(String(m.text ?? "").slice(0, 100_000).trim(), "text", { attachments: Array.isArray(m.attachments) ? m.attachments.map(String).slice(0, 10) : [], speak: !!m.speak });
+      case "open": this.interrupt(); this.conversationId = typeof m.conversationId === "string" ? m.conversationId : null; return;
+      case "mic_on": return this.micOn(!!m.standby);
+      case "mic_off": this.micOff(); return;
+      case "interrupt": this.interrupt(); return;
+      case "say_test": this.interrupt(); return this.announce("Салом! Ман Ҷарвис ҳастам. Ҳоло овози ман ҳамин тавр садо медиҳад.");
+      case "confirm": this.settle(String(m.id), m.approve === true); return;
+      case "playback":
+        this.playing = !!m.active;
+        if (!m.active) { this.lastSpoken.until = Date.now() + 1200; this.extendActive(); if (!this.turn) this.setIdle(); }
+        return;
+    }
+  }
+
+  audio(pcm: Buffer): void {
+    if (!this.mic || pcm.length > 64_000 || pcm.length % 2) return;
+    if (this.stt) this.stt.push(pcm);
+    else this.wakeVad?.push(pcm);
+  }
+
+  close(): void {
+    this.closed = true;
+    this.micOff();
+    this.interrupt();
+  }
+
+  // --- microphone -----------------------------------------------------------
+  private micOn(standby: boolean): void {
+    this.micOff();
+    try {
+      this.speech.pick("stt");
+    } catch (e) { return this.fail(e); }
+    this.mic = true;
+    if (standby) this.startStandby(); else this.startListening();
+  }
+
+  private micOff(): void {
+    this.mic = false;
+    this.stopStt();
+    this.wakeVad = null;
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.wakeTimer = null;
+    if (!this.turn && !this.playing) this.state("idle");
+  }
+
+  private stopStt(): void { this.stt?.close(); this.stt = null; }
+
+  private startListening(): void {
+    this.wakeVad = null;
+    try {
+      this.stt = this.speech.pick("stt").listen({
+        partial: (t) => this.onPartial(t),
+        final: (t) => void this.onFinal(t),
+        error: (e) => { this.stt = null; this.mic = false; this.wire.json({ type: "mic_stopped" }); this.fail(e); this.setIdle(); },
+      });
+      this.setIdle();
+    } catch (e) { this.mic = false; this.wire.json({ type: "mic_stopped" }); this.fail(e); }
+  }
+
+  /**
+   * Standby: only detected speech leaves this process, as short clips, to check for «Джарвис».
+   * Clips without the wake word are dropped: not stored, not sent to Claude.
+   */
+  private startStandby(): void {
+    this.stopStt();
+    this.activeUntil = 0;
+    this.state("standby");
+    this.wakeVad = new Vad({ segment: (pcm) => void this.checkWake(pcm) }, { silenceMs: 600, maxSpeechMs: 12_000 });
+  }
+
+  private async checkWake(pcm: Buffer): Promise<void> {
+    if (this.wakeBusy) return;
+    this.wakeBusy = true;
+    try {
+      const text = await this.speech.transcribe(pcm);
+      if (!this.mic || !this.wakeVad) return;
+      const command = matchWake(text);
+      if (command === null) return;
+      this.wire.json({ type: "wake" });
+      this.startListening();
+      this.extendActive();
+      if (command) { this.wire.json({ type: "stt_final", text: command }); await this.submit(command, "voice"); }
+      else await this.sayOnly(GREETING[this.s.settings.get().replyLanguage]);
+    } catch (e) {
+      this.fail(e);
+    } finally { this.wakeBusy = false; }
+  }
+
+  private extendActive(): void {
+    if (!this.mic || !this.s.settings.get().wakeWord) return;
+    this.activeUntil = Date.now() + ACTIVE_MS;
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.wakeTimer = setTimeout(() => {
+      if (!this.mic || !this.stt) return;
+      if (this.turn || this.playing || Date.now() < this.activeUntil) this.extendActive();
+      else this.startStandby();
+    }, ACTIVE_MS + 50);
+  }
+
+  // --- what the owner said ----------------------------------------------------
+  private get audible(): boolean { return this.playing || !!this.turn?.speaking; }
+  private echo(text: string): boolean {
+    const spoken = this.turn?.spoken || this.lastSpoken.text;
+    return (this.audible || Date.now() < this.lastSpoken.until) && !!spoken && isEcho(text, spoken);
+  }
+
+  private onPartial(text: string): void {
+    if (this.echo(text)) return;
+    this.extendActive();
+    this.wire.json({ type: "stt_partial", text });
+    // Barge-in on real words, not on a cough: two words, a stop command or the wake word.
+    if (this.s.settings.get().bargeIn && this.audible && (wordCount(text) >= 2 || isStopCommand(text) || matchWake(text) !== null)) this.interrupt(true);
+  }
+
+  private async onFinal(text: string): Promise<void> {
+    if (this.echo(text)) { this.wire.json({ type: "stt_partial", text: "" }); return; }
+    if (this.audible && !this.s.settings.get().bargeIn && !isStopCommand(text)) return;
+    this.extendActive();
+    this.wire.json({ type: "stt_final", text });
+    if (this.pending.size) {
+      const consent = parseConsent(text);
+      const [id] = this.pending.keys();
+      if (consent !== null) return this.settle(id!, consent);
+      // Not a clear answer: treated as a refusal, then as a new request.
+    }
+    if (isStopCommand(text)) { this.interrupt(true); return; }
+    const command = matchWake(text);
+    if (command === "") { this.interrupt(true); return this.sayOnly(GREETING[this.s.settings.get().replyLanguage]); }
+    await this.submit(command ?? text, "voice");
+  }
+
+  // --- turns --------------------------------------------------------------------
+  interrupt(keepMic = false): void {
+    for (const id of [...this.pending.keys()]) this.settle(id, false);
+    const t = this.turn;
+    if (t) {
+      t.abort.abort();
+      t.tts?.cancel();
+      t.speaking = false;
+    }
+    if (t || this.playing) {
+      this.lastSpoken = { text: t?.spoken || this.lastSpoken.text, until: Date.now() + 1200 };
+      this.playing = false;
+      this.wire.json({ type: "stop_audio" });
+    }
+    if (keepMic && !t) this.setIdle();
+  }
+
+  private begin(): Turn {
+    let finish!: () => void;
+    const t: Turn = { id: ++this.turnSeq, abort: new AbortController(), tts: null, spoken: "", speaking: false, done: new Promise((r) => { finish = r; }), finish: () => finish() };
+    this.turn = t;
+    return t;
+  }
+  private end(t: Turn): void {
+    t.finish();
+    if (this.turn !== t) return;
+    this.lastSpoken = { text: t.spoken, until: Date.now() + 1200 };
+    this.turn = null;
+    this.setIdle();
+  }
+
+  private voiceFor(t: Turn): { say(sentence: string): void; finish(): Promise<void> } {
+    const splitter = new SentenceSplitter();
+    let opening: Promise<TtsStream | null> | null = null;
+    let settled!: () => void;
+    const finished = new Promise<void>((r) => { settled = r; });
+    let provider: ReturnType<Speech["pick"]> | null = null;
+    const speak = (raw: string): void => {
+      if (t.abort.signal.aborted) return;
+      opening ??= (async () => {
+        try {
+          provider = this.speech.pick("tts");
+          const fallback = this.s.settings.get().replyLanguage;
+          const lang: Lang = guessLang(raw, fallback === "auto" ? "tg" : fallback);
+          const tts = await provider.speak(lang, {
+            audio: (pcm, rate) => {
+              if (t.abort.signal.aborted) return;
+              if (!t.speaking) { t.speaking = true; this.state("speaking"); }
+              const head = Buffer.alloc(8);
+              head.writeUInt32LE(t.id, 0); head.writeUInt32LE(rate, 4);
+              this.wire.binary(Buffer.concat([head, pcm]));
+            },
+            done: settled,
+            error: (e) => { settled(); if (!t.abort.signal.aborted) this.fail(e); },
+          });
+          if (t.abort.signal.aborted) { tts.cancel(); return null; }
+          return (t.tts = tts);
+        } catch (e) { settled(); this.fail(e); return null; }
+      })();
+      void opening.then((tts) => {
+        if (!tts || t.abort.signal.aborted) return;
+        const text = speakable(raw, guessLang(raw), provider!.supportsTags);
+        if (!/[\p{L}\p{N}]/u.test(text)) return;
+        t.spoken += ` ${text}`;
+        tts.say(text);
+      });
+    };
+    return {
+      say: (delta) => splitter.push(delta).forEach(speak),
+      finish: async () => {
+        splitter.flush().forEach(speak);
+        if (!opening) return;
+        const tts = await opening;
+        if (!tts || t.abort.signal.aborted) return;
+        tts.end();
+        await Promise.race([finished, new Promise((r) => t.abort.signal.addEventListener("abort", r, { once: true }))]);
+        this.wire.json({ type: "audio_end", turn: t.id });
+      },
+    };
+  }
+
+  private async sayOnly(text: string): Promise<void> {
+    const t = this.begin();
+    const v = this.voiceFor(t);
+    v.say(`${text}\n`);
+    await v.finish();
+    this.end(t);
+  }
+
+  /** Speak arbitrary text (voice preview, reminders) if nothing else is going on. */
+  async announce(text: string): Promise<void> {
+    await this.turn?.done;
+    if (!this.closed && !this.playing) await this.sayOnly(text);
+  }
+
+  async submit(text: string, channel: "voice" | "text", o: { attachments?: string[]; speak?: boolean } = {}): Promise<void> {
+    if (!text && !o.attachments?.length) return;
+    this.interrupt();
+    while (this.turn) { // the cancelled turn must finish writing its transcript first
+      const { done } = this.turn;
+      this.interrupt();
+      await done;
+    }
+    if (this.closed) return;
+    const t = this.begin();
+    this.state("thinking");
+    const voice = channel === "voice" || o.speak ? this.voiceFor(t) : null;
+    const strip = new TagStripper();
+    try {
+      if (!this.conversationId) {
+        this.agent.client();
+        this.conversationId = this.agent.createConversation();
+        this.wire.json({ type: "conversation", id: this.conversationId });
+      }
+      this.wire.json({ type: "turn_start", turn: t.id, text, channel });
+      const r = await this.agent.run({
+        conversationId: this.conversationId, text, channel: voice ? "voice" : "text", attachments: o.attachments, signal: t.abort.signal,
+        emit: (e) => {
+          if (e.type === "delta") {
+            const shown = strip.push(e.text);
+            if (shown) this.wire.json({ type: "delta", turn: t.id, text: shown });
+            voice?.say(e.text);
+          } else this.wire.json({ ...e, turn: t.id });
+        },
+        confirm: (req) => {
+          voice?.say(`${req.title}. ${CONFIRM_Q[this.s.settings.get().replyLanguage]}\n`);
+          return this.askConfirm(req, t);
+        },
+      });
+      const tail = strip.flush();
+      if (tail) this.wire.json({ type: "delta", turn: t.id, text: tail });
+      this.wire.json({ type: "turn_end", turn: t.id, interrupted: r.interrupted });
+      if (!r.interrupted) await voice?.finish();
+    } catch (e) {
+      t.tts?.cancel();
+      this.wire.json({ type: "turn_end", turn: t.id, failed: true });
+      if (!t.abort.signal.aborted) this.fail(e);
+    } finally {
+      this.end(t);
+    }
+  }
+
+  // --- confirmations ---------------------------------------------------------
+  private askConfirm(req: { tool: string; title: string; detail: string }, t: Turn): Promise<boolean> {
+    if (this.closed || t.abort.signal.aborted) return Promise.resolve(false);
+    const id = crypto.randomUUID();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => this.settle(id, false), CONFIRM_MS);
+      this.pending.set(id, { resolve, timer });
+      this.wire.json({ type: "confirm", id, ...req });
+    });
+  }
+  private settle(id: string, ok: boolean): void {
+    const p = this.pending.get(id);
+    if (!p) return;
+    this.pending.delete(id);
+    clearTimeout(p.timer);
+    this.wire.json({ type: "confirm_done", id, approved: ok });
+    p.resolve(ok);
+  }
+
+  // --- output -----------------------------------------------------------------
+  private setIdle(): void {
+    if (this.turn || this.playing) return;
+    this.state(this.stt ? "listening" : this.wakeVad ? "standby" : "idle");
+  }
+  private state(state: State): void { this.wire.json({ type: "state", state }); }
+  private fail(e: unknown): void {
+    const known = e instanceof UserError;
+    if (!known) console.error("[session]", e);
+    this.wire.json({ type: "error", code: known ? e.code : "internal", message: known ? e.message : "Internal error; see the server log" });
+  }
+}

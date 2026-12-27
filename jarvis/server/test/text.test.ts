@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { SentenceSplitter, TagStripper, guessLang, isEcho, isStopCommand, matchWake, normalizeTajik, parseConsent, speakable, tajikNumber, tajikOrdinal } from "../src/speech/text.ts";
+import { Vad } from "../src/speech/vad.ts";
+import { fromLocal, nextOccurrence, toLocal } from "../src/time.ts";
+
+test("Tajik numbers", () => {
+  const cases: [number, string][] = [
+    [0, "сифр"], [7, "ҳафт"], [11, "ёздаҳ"], [20, "бист"], [21, "бисту як"], [30, "сӣ"], [32, "сиву ду"], [45, "чилу панҷ"], [58, "панҷоҳу ҳашт"],
+    [100, "сад"], [102, "саду ду"], [235, "дусаду сиву панҷ"], [1000, "ҳазор"], [1991, "ҳазору нӯҳсаду наваду як"], [2026, "ду ҳазору бисту шаш"],
+    [30000, "сӣ ҳазор"], [1_250_000, "як миллиону дусаду панҷоҳ ҳазор"], [-5, "минус панҷ"],
+  ];
+  for (const [n, w] of cases) assert.equal(tajikNumber(n), w);
+  assert.equal(tajikOrdinal(3), "сеюм");
+  assert.equal(tajikOrdinal(2), "дуюм");
+  assert.equal(tajikOrdinal(30), "сиюм");
+  assert.equal(tajikOrdinal(15), "понздаҳум");
+});
+
+test("Tajik text is made speakable", () => {
+  assert.equal(normalizeTajik("Вохӯрӣ соати 09:30"), "Вохӯрӣ соати нӯҳу сӣ дақиқа");
+  assert.equal(normalizeTajik("9.09.1991"), "нӯҳуми сентябри соли ҳазору нӯҳсаду наваду як");
+  assert.equal(normalizeTajik("25% афзоиш"), "бисту панҷ фоиз афзоиш");
+  assert.equal(normalizeTajik("нархаш $50"), "нархаш панҷоҳ доллар");
+  assert.equal(normalizeTajik("1 250 000 сомонӣ"), "як миллиону дусаду панҷоҳ ҳазор сомонӣ");
+  assert.equal(normalizeTajik("3,5 км"), "сеу панҷ даҳум километр");
+  assert.equal(speakable("**Салом!** Инро [бинед](https://a.tj) 😀 [laughs] хуб", "tg", false), "Салом! Инро бинед хуб");
+  assert.equal(speakable("[laughs] Хуб", "tg", true), "[laughs] Хуб");
+});
+
+test("language guess", () => {
+  assert.equal(guessLang("Салом, чӣ хел шумо?"), "tg");
+  assert.equal(guessLang("Ман омадам"), "tg");
+  assert.equal(guessLang("Сегодня хорошая погода, и солнце светит"), "ru");
+  assert.equal(guessLang("Sure, I can do that."), "en");
+});
+
+test("wake word in the spellings recognisers produce", () => {
+  for (const s of ["Ҷарвис", "Джарвис", "Жарвис", "чарвис", "Jarvis", "Ҷервис", "ҷарвиз", "Джарвиз", "ҷарвес"]) assert.equal(matchWake(`${s}, соат чанд?`), "соат чанд?", s);
+  assert.equal(matchWake("Ҷарвис!"), "");
+  assert.equal(matchWake("салом Ҷарвис обу ҳаво чӣ хел"), "салом обу ҳаво чӣ хел");
+  for (const s of ["салом, чӣ хел", "чор нафар омад", "сервис хуб аст", "дар хизмат", "чарх зад"]) assert.equal(matchWake(s), null, s);
+});
+
+test("commands also work when the recogniser writes Tajik in Persian script", () => {
+  assert.equal(matchWake("جارویس، ساعت چند شد؟"), "ساعت چند شد؟"); // real Scribe output
+  assert.equal(matchWake("جارvis، خبرهای امروزه رو گوی."), "خبرهای امروزه رو گوی."); // real Scribe output
+  assert.equal(matchWake("سلام جناب. امروز هوا خوب است."), null);
+  assert.equal(parseConsent("بله."), true);
+  assert.equal(parseConsent("نه"), false);
+  assert.equal(parseConsent("بله، ولی بعدا"), null);
+  assert.ok(isStopCommand("جارویس، بس کن"));
+  assert.ok(isEcho("سلام جناب. امروز هوا خوب است.", "Салом, ҷаноб! Имрӯз ҳаво хуб аст, пагоҳ бошад борон меборад."));
+  assert.ok(!isEcho("ساعت چند شد؟", "Салом, ҷаноб! Имрӯз ҳаво хуб аст, пагоҳ бошад борон меборад."));
+});
+
+test("consent needs an unambiguous whole answer", () => {
+  for (const s of ["Бале", "ҳа", "Ҷарвис, тасдиқ мекунам", "да", "Yes."]) assert.equal(parseConsent(s), true, s);
+  for (const s of ["не", "Лозим не", "нет", "бекор кун"]) assert.equal(parseConsent(s), false, s);
+  for (const s of ["ҳа, лекин баъдтар", "бале, балки не", "чӣ?", "хуб мешуд агар"]) assert.equal(parseConsent(s), null, s);
+});
+
+test("stop commands and echo", () => {
+  assert.ok(isStopCommand("Бас кун!"));
+  assert.ok(isStopCommand("Ҷарвис, ист"));
+  assert.ok(!isStopCommand("бас, акнун дигар чизро гӯй"));
+  const spoken = "Имрӯз дар Душанбе ҳаво гарм аст, то сӣ дараҷа.";
+  assert.ok(isEcho("имруз дар душанбе хаво гарм", spoken));
+  assert.ok(!isEcho("Ҷарвис кифоя, дигар чизро гӯй", spoken));
+});
+
+test("sentences are released as soon as they are complete", () => {
+  const s = new SentenceSplitter();
+  const out: string[] = [];
+  for (const ch of "Салом, ҷаноб. Ҳарорат 3.5 дараҷа аст! Сомона mmk.tj кушода шуд") out.push(...s.push(ch));
+  assert.deepEqual(out, ["Салом, ҷаноб.", "Ҳарорат 3.5 дараҷа аст!"]);
+  assert.deepEqual(s.flush(), ["Сомона mmk.tj кушода шуд"]);
+});
+
+test("audio tags never reach the screen, other brackets do", () => {
+  const t = new TagStripper();
+  let shown = "";
+  for (const ch of "[laughs] Хуб [1] ва [whispers]сир [дигар] массив[") shown += t.push(ch);
+  shown += t.flush();
+  assert.equal(shown, "Хуб [1] ва сир [дигар] массив[");
+});
+
+test("VAD finds speech between silences", () => {
+  const segs: number[] = [];
+  const v = new Vad({ segment: (p) => segs.push(p.length / 32000) });
+  const make = (sec: number, amp: number) => { const b = Buffer.alloc(Math.round(sec * 16000) * 2); for (let i = 0; i < b.length / 2; i++) b.writeInt16LE(Math.round(amp * Math.sin(i / 8) + (Math.random() - 0.5) * 60), i * 2); return b; };
+  v.push(Buffer.concat([make(1, 0), make(1.5, 4000), make(1, 0), make(0.04, 8000), make(1, 0)]));
+  assert.equal(segs.length, 1);
+  assert.ok(segs[0]! > 1.5 && segs[0]! < 2.8, String(segs[0]));
+});
+
+test("local time, DST and repeats", () => {
+  assert.equal(fromLocal("2026-12-28T09:30", "Asia/Dushanbe").toISOString(), "2026-12-28T04:30:00.000Z");
+  assert.equal(fromLocal("2026-07-01T09:00", "Europe/Berlin").toISOString(), "2026-07-01T07:00:00.000Z");
+  assert.throws(() => fromLocal("2026-02-30T09:00", "Asia/Dushanbe"));
+  assert.deepEqual(toLocal(new Date("2026-12-27T19:30:00Z"), "Asia/Dushanbe"), { date: "2026-12-28", time: "00:30", weekday: "Monday" });
+  const next = (d: string, r: any, tz = "Asia/Dushanbe") => { const due = fromLocal(d, tz); const n = nextOccurrence(due, r, tz, due)!; const l = toLocal(n, tz); return `${l.date} ${l.time}`; };
+  assert.equal(next("2026-03-28T09:00", "daily", "Europe/Berlin"), "2026-03-29 09:00"); // clocks change that night
+  assert.equal(next("2026-12-25T09:00", "weekdays"), "2026-12-28 09:00");
+  assert.equal(next("2027-01-31T09:00", "monthly"), "2027-02-28 09:00");
+  assert.equal(nextOccurrence(new Date(), "none", "Asia/Dushanbe", new Date()), null);
+});
