@@ -1,4 +1,4 @@
-"""First-person arms: the same living hands as the soldiers, one natural pose per weapon, one shared texture. args: gear_b.blend [size] [samples]"""
+"""First-person arms: the same living hands as the soldiers, one natural pose per weapon, one shared texture. args: gear_b.blend [size] [samples] (bake once; a 4th argument keeps the textures) | pose [grips to solve again]"""
 import sys, os, math, time, pickle, json; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import numpy as np
@@ -10,8 +10,8 @@ from gearkit import *
 import sold_bake as SB
 from sold_cloth import Body, rest, CACHE
 MODELS = SB.MODELS; TEX = os.environ.get('SKIN_TEX', CACHE + '/tex')
-RIGHT = ('rifle', 'palang', 'kord', 'nade', 'typing'); LEFT = ('barq', 'sher', 'mor', 'tufon', 'uqob', 'mag', 'slab')
-ELBOW = dict(r=(.30, -.80, -.52), l=(-.42, -.66, -.62), kord=(.34, -.60, .30), nade=(.38, -.62, -.68), typing=(.42, -.80, .10), slab=(-.62, -.70, -.34))                                      # where the forearm comes from, weapon space
+RIGHT = ('rifle', 'palang', 'kord', 'nade', 'typing'); LEFT = ('barq', 'sher', 'mor', 'tufon', 'uqob', 'mag', 'slab', 'pist2')
+ELBOW = dict(r=(.30, -.80, -.52), l=(-.66, -.60, -.45), kord=(.34, -.60, .30), nade=(.38, -.62, -.68), typing=(.42, -.80, .10), slab=(-.62, -.70, -.34), mor=(-.40, -.82, -.42), mag=(-.64, -.58, -.50), pist2=(-.46, -.80, -.40))                                      # where the forearm comes from, weapon space
 def weights(H, h, o, sleeve=False):
     """influence of the 16 hand bones and the forearm for every point of o, taken from the anatomical mesh"""
     R = hk.restof(o); n = len(R)
@@ -32,8 +32,8 @@ def watch(h, c, ax, up, m):
     b.append(rbox('wx', .0198, .0238, -.0022, .0022, .0028, .0068, .0010, 2, m['metal'])); lo = [cyl('wl', .0206, .0, .0094, None, 14)]; [xf(o, L) for o in b + lo]; return b, lo
 def cyl(n, r, z0, z1, mat, seg=40):
     a = np.linspace(0, 2 * math.pi, seg, endpoint=False); b = min(.0012, (z1 - z0) * .3); pr = [(r * .0 + 1e-5, z0), (r, z0), (r, z1 - b), (r - b, z1), (1e-5, z1)]; V = [(q * math.cos(t), q * math.sin(t), z) for q, z in pr for t in a]; F = [(j * seg + i, j * seg + (i + 1) % seg, (j + 1) * seg + (i + 1) % seg, (j + 1) * seg + i) for j in range(len(pr) - 1) for i in range(seg)]; o = mesh(n, V, F, mat, sharp=40); fix(o, (0, 0, 1)); return o
-if __name__ == '__main__':
-    t0 = time.time(); src = sys.argv[1]; size = int(sys.argv[2]) if len(sys.argv) > 2 else 2048; spp = int(sys.argv[3]) if len(sys.argv) > 3 else 8; bpy.ops.wm.open_mainfile(filepath=src); parts0 = pickle.load(open(src.replace('.blend', '.pkl'), 'rb')); shirt = bpy.data.objects[next(p[1][0] for p in parts0 if p[0] == 'shirt')]; B = Body('b'); H = B.H; mt = {n: bpy.data.materials[n] for n in ('camo_b', 'glove_b', 'hskin_b', 'rubber', 'poly', 'metal', 'glass')}; wn = {g.name: g.index for g in shirt.vertex_groups}; SW = np.zeros((len(shirt.data.vertices), 2))
+def bake(textures=True):
+    t0 = time.time(); src = sys.argv[1]; size = int(sys.argv[2]) if len(sys.argv) > 2 else 2048; spp = int(sys.argv[3]) if len(sys.argv) > 3 else 8; bpy.ops.wm.open_mainfile(filepath=src); parts0 = pickle.load(open(src.replace('.blend', '.pkl'), 'rb')); shirt = bpy.data.objects[next(p[1][0] for p in parts0 if p[0] == 'shirt')]; B = Body('b'); H = B.H; mt = {n: bpy.data.materials[n] for n in ('camo_b', 'hskin_b', 'rubber', 'poly', 'metal', 'glass')}; mt['glove_b'] = M.glove_fp('glove_fp', (.105, .098, .084), (.060, .048, .038)); wn = {g.name: g.index for g in shirt.vertex_groups}; SW = np.zeros((len(shirt.data.vertices), 2))
     for v in shirt.data.vertices:
         for g in v.groups:
             if g.group == wn['farm_r']: SW[v.index, 0] += g.weight
@@ -68,17 +68,49 @@ if __name__ == '__main__':
             c = []
             for l in L: q = l.copy(); q.data = l.data.copy(); cl.link(q); c.append(q)
             j = join(c, f'{tag}{S}'); bk.append(dict(name=f'{tag}{S}', hi=Hh if tag != 's' else [x for x in Hh if not x.name.startswith('ws' + S)], lo=j, uv=1)); G[f'{tag}{S}'] = ([f'{tag}{S}'], cage)
-    [setattr(l, 'hide_render', True) for p in parts for l in p[3]]; SB.run(bk, G, size, spp, 'vm_arms'); [setattr(l, 'hide_render', False) for p in parts for l in p[3]]; [bpy.data.objects.remove(b['lo']) for b in bk]; out = []; info = {}
+    [setattr(l, 'hide_render', True) for p in parts for l in p[3]]; textures and SB.run(bk, G, size, spp, 'vm_arms'); [setattr(l, 'hide_render', False) for p in parts for l in p[3]]; [bpy.data.objects.remove(b['lo']) for b in bk]; Z = {}
     for S, h, hi, lo in parts:
-        D = [(l, *weights(H, h, l, l['sl'])) for l in lo]; offs = {l.name: co(l) - R for l, R, W in D}
+        L = []
+        for l in lo: R_, W_ = weights(H, h, l, l['sl']); L.append((l.name, R_, W_, co(l) - R_, bool(l['sl'])))
+        Z[S] = L
+    pickle.dump(Z, open(f'{CACHE}/fp_rest.pkl', 'wb')); keep = {l.name for p in parts for l in p[3]}; [bpy.data.objects.remove(o) for o in list(bpy.data.objects) if o.name not in keep]; bpy.ops.wm.save_as_mainfile(filepath=f'{CACHE}/fp_rest.blend', compress=True); print('ARMS BAKED', round(time.time() - t0), 's')
+def fit(h, name, P):
+    """tailoring on the straight forearm: the shirt sleeve is taken in, the cuff ends before the watch, the watch sits on the wrist"""
+    strap = name.startswith('ws') and not name.startswith('wsb')
+    if not (strap or name.startswith(('sleeve', 'wsb', 'wl'))): return P
+    A = np.array(h.J['lowerarm_' + h.S][0]); L = np.linalg.norm(h.h - A); ax = nz(h.h - A); t = (P - A) @ ax / L; v = P - A - (t * L)[:, None] * ax; r = np.linalg.norm(v, axis=1); u = v / np.maximum(r, 1e-6)[:, None]
+    if strap: return P + ax * L * .020 - u * .0017                                # the strap hugs the wrist, its edge goes under the cuff
+    if name.startswith('sleeve'):
+        e1 = nz(np.cross(ax, h.n)); e2 = np.cross(ax, e1); xy = np.stack([v @ e1, v @ e2], 1); K = np.linspace(t.min(), t.max(), 15); mid = np.array([(np.percentile(xy[np.abs(t - k) < .07], 96, 0) + np.percentile(xy[np.abs(t - k) < .07], 4, 0)) / 2 if (np.abs(t - k) < .07).sum() > 6 else (0, 0) for k in K]); half = np.array([np.median(np.linalg.norm(xy[np.abs(t - k) < .07] - m, axis=1)) if (np.abs(t - k) < .07).sum() > 6 else .05 for k, m in zip(K, mid)])
+        xy = xy - np.stack([np.interp(t, K, mid[:, i]) for i in (0, 1)], 1); r = np.linalg.norm(xy, axis=1); u = xy[:, :1] / np.maximum(r, 1e-6)[:, None] * e1 + xy[:, 1:] / np.maximum(r, 1e-6)[:, None] * e2; tm = t.max(); t2 = np.where(t > .55, .55 + (t - .55) * (.955 - .55) / (tm - .55), t); r0 = np.interp(t2, [.0, .2, .5, .74, .88, .955], [.060, .054, .0470, .0420, .0380, .0312]); r2 = r0 + np.clip((r - np.interp(t, K, half)) * .45, -.0075, .0095) * np.interp(t2, [.84, .955], [1, .15]); return A + (t2 * L)[:, None] * ax + u * r2[:, None]
+    return A + .55 * L * ax + (P - P.mean(0)) * .02                                 # the watch would hang between cuff and glove: hidden inside the sleeve
+def outward(o, name, h, Rw, w, elbow):
+    """the sleeve comes from cloth with its faces turned in: turn them out"""
+    if not name.startswith('sleeve'): return
+    P = co(o); c = P.mean(0); ax = np.linalg.svd(P - c)[2][0]; s = 0
+    for p in o.data.polygons: v = np.array(p.center) - c; v -= ax * (v @ ax); s += (np.array(p.normal) @ v) * p.area
+    if s < 0: o.data.flip_normals()
+def mend_strap(size=2048):
+    """the strap was baked pressed against the glove and came out black: give its island normal light"""
+    from PIL import Image; f = f'{MODELS}/vm_arms_n.jpg'; im = np.asarray(Image.open(f).convert('RGB')).copy(); L = [o for o in bpy.data.objects if o.name.startswith('ws') and not o.name.startswith('wsb')]; lab = SB.islands(L, size); m = lab > 0; from scipy import ndimage as nd; m = nd.binary_dilation(m, iterations=3); im[m] = (128, 128, 215); Image.fromarray(im).save(f, quality=96, subsampling=0, optimize=True); print('strap texels', int(m.sum()))
+def pose_all(solve=()):
+    """one hand per weapon from the baked arms; `solve`: grips to work out again"""
+    t0 = time.time(); bpy.ops.wm.open_mainfile(filepath=f'{CACHE}/fp_rest.blend'); H = human.person('b'); Z = pickle.load(open(f'{CACHE}/fp_rest.pkl', 'rb')); out = []; info = {}; base = list(bpy.data.objects); from concurrent.futures import ProcessPoolExecutor
+    for S in 'rl':
+        h = grasp.Hand(H, S); D = [(bpy.data.objects[n], r, w, sl) for n, r, w, o, sl in Z[S]]; offs = {n: o for n, r, w, o, sl in Z[S]}
         for n in (RIGHT if S == 'r' else LEFT):
             f = f'{CACHE}/gv_{n}.npz'
-            if os.path.exists(f) and os.path.getmtime(f) > os.path.getmtime(grasp.__file__): z = np.load(f); q, Rw, w = z['q'], z['R'], z['w']
+            if os.path.exists(f) and n not in solve: z = np.load(f); q, Rw, w = z['q'], z['R'], z['w']
             else: q, Rw, w, _ = grasp.variant(H, n); np.savez(f, q=q, R=Rw, w=w)
             C = []
-            for l, R, W in D: k = l.copy(); k.data = l.data.copy(); cl.link(k); P = pose(h, q, Rw, w, R + offs[l.name], W, ELBOW.get(n, ELBOW[S])); setco(k, P); k.data.polygons.foreach_set('use_smooth', [True] * len(k.data.polygons)); SB.KIND[k.name] = .5 if l.name.startswith('fing') else (1.0 if l.name.startswith('wl') else .75); C.append(dict(name=k.name, lo=k))
+            for l, R, W, sl in D:
+                if n == 'pist2' and l.name.startswith('ws'): continue                 # strongly bent wrist: the strap would gape
+                k = l.copy(); k.data = l.data.copy(); k.hide_render = False; cl.link(k); P = pose(h, q, Rw, w, fit(h, l.name, R + offs[l.name]), W, ELBOW.get(n, ELBOW[S])); setco(k, P); outward(k, l.name, h, Rw, w, ELBOW.get(n, ELBOW[S])); k.data.polygons.foreach_set('use_smooth', [True] * len(k.data.polygons)); SB.KIND[k.name] = .5 if l.name.startswith('fing') else (1.0 if l.name.startswith('wl') else .75); C.append(dict(name=k.name, lo=k))
             SB.colours(C); j = join([c['lo'] for c in C], f'hand_{S}_{n}'); j.data.materials.clear(); j.data.materials.append(bpy.data.materials.get('B_vm') or bpy.data.materials.new('B_vm')); j.data.polygons.foreach_set('material_index', [0] * len(j.data.polygons)); j.vertex_groups.clear(); out.append(j); pc = pose(h, q, Rw, w, h.P[h.palm], np.eye(17)[np.zeros(len(h.palm), int)], ELBOW.get(n, ELBOW[S])).mean(0); info[f'{S}_{n}'] = [round(float(x), 4) for x in pc]
     from kit import export
     for o in list(bpy.data.objects):
         if o not in out: bpy.data.objects.remove(o)
-    bpy.ops.wm.save_as_mainfile(filepath=f'{CACHE}/fp.blend'); mb = export(out, 'vm_arms.glb'); print('ARMS', {o.name: tris(o) for o in out}, mb, 'MB'); print('PALMS', json.dumps(info)); print(round(time.time() - t0), 's')
+    mb = export(out, 'vm_arms.glb'); print('ARMS', {o.name: tris(o) for o in out}, mb, 'MB'); print('PALMS', ', '.join(f'"{k[2:]}": Vector3({v[0]}, {v[2]}, {-v[1]})' for k, v in info.items())); print(round(time.time() - t0), 's')
+if __name__ == '__main__':
+    if sys.argv[1] == 'pose': pose_all(sys.argv[2].split(',') if len(sys.argv) > 2 else ())
+    else: bake(len(sys.argv) < 5)

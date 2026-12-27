@@ -26,7 +26,7 @@ void fragment() {
 	ROUGHNESS = a.a;
 	SPECULAR = 0.5;
 	NORMAL_MAP = vec3(n.xy, 1.0);
-	AO = n.z * amb;
+	AO = n.z * (0.30 + 0.78 * amb);
 	AO_LIGHT_AFFECT = 0.0;
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	vec3 em = to_lin(a.rgb) * COLOR.g * 5.0 + to_lin(flash.rgb) * flash.a * (0.25 + f) + vec3(0.55, 0.65, 0.8) * rim * f * amb;
@@ -36,6 +36,8 @@ void fragment() {
 	em += al * mix(vec3(0.34, 0.27, 0.20), vec3(0.54, 0.62, 0.76), wn.y * 0.5 + 0.5) * n.z * amb * 0.9;
 	em += mix(vec3(0.05), al + 0.05, COLOR.r) * vec3(0.55, 0.66, 0.85) * (1.15 - a.a) * (0.45 + 1.6 * f) * n.z * amb;   // fake sky reflection
 #endif
+	// soft fill from the player's side: hands and weapon stay readable in deep shade
+	em += al * (1.0 - 0.6 * COLOR.r) * vec3(0.185, 0.178, 0.170) * n.z * (0.55 + 0.45 * dot(NORMAL, vec3(-0.30, 0.62, 0.72))) * (0.45 + 0.55 * amb);
 	EMISSION = to_out(em);
 }
 void light() {

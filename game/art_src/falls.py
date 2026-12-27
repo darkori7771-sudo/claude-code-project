@@ -84,7 +84,11 @@ if __name__ == '__main__':
     import time; t0 = time.time(); names = sys.argv[4].split(',') if len(sys.argv) > 4 else list(SET); res = {}
     for n in names:
         o, v = fall(**SET[n]); res[n] = o; e = o[-1]; Pp = fk(e[0], e[1]); print(f'{n:11s} frames {len(o)} last speed {v:.2f} hips z {e[0][2]:.2f} at {np.round(e[0][:2], 2).tolist()} head z {Pp["head"][2]:.2f}', flush=True)
-    np.savez_compressed(sys.argv[2], names=np.array(names), bones=np.array(BN), **{n + '_p': np.array([q[0] for q in o]) for n, o in res.items()}, **{n + '_R': np.array([[q[1][b] for b in BN] for q in o]) for n, o in res.items()}); print(round(time.time() - t0, 1), 's')
+    def mixr(A, B, u): U, _, V = np.linalg.svd(A * u + B * (1 - u)); return U @ V
+    for o in res.values():                                                      # the last quarter second eases into complete rest
+        e = o[-1]
+        for q in range(8): i = len(o) - 1 - q; u = q / 8; o[i] = (o[i][0] * u + e[0] * (1 - u), {b: mixr(o[i][1][b], e[1][b], u) for b in BN})
+    np.savez_compressed(sys.argv[2], names=np.array(names), bones=np.array(BN), **{n + '_p': np.array([q[0] for q in o], np.float32) for n, o in res.items()}, **{n + '_R': np.array([[q[1][b] for b in BN] for q in o], np.float32) for n, o in res.items()}); print(round(time.time() - t0, 1), 's')
     if len(sys.argv) > 3:
         from PIL import Image, ImageDraw
         F = [0, 3, 6, 9, 12, 15, 18, 22, 26, 31, 36, 42, 50, 60, 77]; Wd, Ht = 124, 118; im = Image.new('RGB', (Wd * len(F), Ht * 2 * len(names)), (24, 26, 30)); dr = ImageDraw.Draw(im); seg = [(b, p) for b, p, h, t in RIG['bones'] if p and b != 'weapon']

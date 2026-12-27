@@ -1,4 +1,4 @@
-"""All sounds are synthesised here: guns, steps, impacts, UI, and a doira + rubab style theme."""
+"""Interface sounds, wind, passing bullets and the doira + rubab style theme are synthesised here. Guns, steps, explosions and bodies are real recordings: make_real_audio.py"""
 import numpy as np, os, wave, sys
 from scipy import signal
 SR = 44100; OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'sfx'); os.makedirs(OUT, exist_ok=True); R = np.random.default_rng(3)
@@ -17,7 +17,9 @@ def mix(*l):
 def rev(d, k, lo, hi, seed=1): r = np.random.default_rng(seed); x = r.standard_normal(int(SR * d)) * np.exp(-t_(d) * k); x[:int(.004 * SR)] = 0; x = flt(x, lo, hi); return x / np.sqrt((x ** 2).sum())
 ROOM = rev(1.3, 5.2, 180, 5200); YARD = rev(.7, 10, 250, 6500, 2)
 def wet(x, ir, g): w = signal.fftconvolve(x, ir); return mix((0, x, 1), (0, w, g))
+REAL = ('shot_', 'step', 'land', 'jump', 'hit_', 'boom', 'bounce', 'pin', 'smoke', 'swing', 'stab', 'mag_', 'bolt', 'dry', 'draw', 'shell')
 def save(name, x, peak=.92, fade=.02):
+    if name.startswith(REAL): return
     n = int(fade * SR); x = x.copy(); x[-n:] *= np.linspace(1, 0, n); x = x / (np.abs(x).max() + 1e-9) * peak; w = wave.open(f'{OUT}/{name}.wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((x * 32767).astype('<i2').tobytes()); w.close()
 def sat(x, g): return np.tanh(x * g) / np.tanh(g)
 def shot(crack, body, sub, k_body, bright, tail, sup=False, d=.55):

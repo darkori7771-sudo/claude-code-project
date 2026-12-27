@@ -55,13 +55,16 @@ func _poses() -> void:
 	for q in Game.tests.poses.split(","):
 		var k: PackedStringArray = q.split(":"); if p.w().id != k[0]:
 			p.inv[0] = {"id": k[0], "ammo": 20, "res": 60, "lvl": 1}; p.cur = 0; p.vm.equip(k[0], int(Game.tests.get("skin", "0")))
-		p.ads = k[1] == "ads"; p.vm.ads = 1.0 if p.ads else 0.0; p.draw_t = 0.0; p.rl = 0.0; p.use_t = 0.0; p.vm.bomb_on = k[1] == "bomb"; p.vm.low = 1.0 if k[1] in ["bomb", "nade", "med"] else 0.0; p.fov = float(p.wd().zoom) if p.ads else 72.0; p.vm.slash = 9.0; p.vm.nade_t = 9.0; p.vm.kick = 0.0; p.vm.kickv = 0.0
-		if k[1].begins_with("r"): p.rl_max = 1.0; p.rl = 1.0 - float(k[1].substr(1)) / 100.0
+		p.ads = k[1] == "ads"; p.vm.ads = 1.0 if p.ads else 0.0; p.draw_t = 0.0; p.rl = 0.0; p.use_t = 0.0; p.vm.bomb_on = k[1] == "bomb"; p.vm.low = 1.0 if k[1] in ["bomb", "nade", "med"] else 0.0; p.fov = float(p.wd().zoom) if p.ads else 72.0; p.vm.slash = 9.0; p.vm.nade_t = 9.0; p.vm.pump = 9.0; p.vm.kick = 0.0; p.vm.kickv = 0.0
+		if k[1].begins_with("r") and k[1].substr(1).is_valid_int(): p.rl_max = 1.0; p.rl = 1.0 - float(k[1].substr(1)) / 100.0
 		if k[1] == "stab": p.vm.slash = 0.36; p.vm.slash_k = 1
 		if k[1] == "cut": p.vm.slash = 0.36; p.vm.slash_k = 0
 		if k[1] == "nade": p.vm.nade_t = 0.34
+		if k[1].length() > 1 and k[1].substr(1).is_valid_int():                    # p40: pump or bolt at 40 percent, n35: throw at 35 percent
+			if k[1][0] == "p": p.vm.pump = float(k[1].substr(1)) / 100.0
+			if k[1][0] == "n": p.vm.nade_t = float(k[1].substr(1)) / 100.0; p.vm.low = 1.0
 		if k[1] == "med": p.use_t = 0.45
-		if k[1] == "bomb": p.vm.bomb.position = Vector3(0, -0.19, -0.37)
+		if k[1] == "bomb": p.vm.plant.position = Vector3(0, -0.215, -0.40)
 		p.cam.position = Vector3(0, 1.6, 0); p.cam.rotation = Vector3.ZERO; p.cam.fov = p.fov
 		for i in 2: p.vm.tick(0.001); await get_tree().process_frame
 		if k[1] == "fire": p.vm.kick = 0.16; p.vm.tick(0.001); ar.fx.flash(p.vm.muzzle_w() - p.cam.global_basis.z * 0.05, 0.3, true); ar.fx.tracer(p.vm.muzzle_w(), Vector3(0.6, 1.3, -16)); ar.fx.impact(Vector3(-1.2, 1.4, -11.3), Vector3(0, 0, 1)); ar.fx.blood(Vector3(1.2, 1.3, -4.0), Vector3(0, 0, -1)); p.on_hit_done(ar.actors[8], 68, true, false, Vector3(1.2, 1.5, -4.0))

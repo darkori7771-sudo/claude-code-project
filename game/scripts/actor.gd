@@ -39,7 +39,7 @@ func walk(dt: float, wish: Vector3, jump: bool) -> void:
 	velocity.x = hvel.x; velocity.z = hvel.z; var before := global_position; move_and_slide()
 	if fl and is_on_wall() and wish.length() > 0.2 and not jump: _step_up(dt)
 	hvel = Vector3(velocity.x, 0, velocity.z) if is_on_wall() else hvel
-	var d := Vector2(global_position.x - before.x, global_position.z - before.z).length(); if fl and d > 0.001: foot += d; if foot > lerpf(1.9, 1.35, crouch): foot = 0.0; _footstep()
+	var d := Vector2(global_position.x - before.x, global_position.z - before.z).length(); if fl and d > 0.001: foot += d; if foot > lerpf(1.62, 1.1, crouch) and (is_player or not (self as Bot).sol.tree.active): foot = 0.0; _footstep()
 	if global_position.y < -6.0: global_position = before + Vector3.UP * 3.0; velocity = Vector3.ZERO
 func _roof() -> bool: return crouch > 0.02 and test_move(global_transform.translated(Vector3.UP * 0.05), Vector3.UP * 0.52)
 func _step_up(_dt: float) -> void:

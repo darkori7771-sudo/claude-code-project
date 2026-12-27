@@ -24,9 +24,32 @@ def unwrap(parts, size, margin=5):
     print('atlas use %.0f%%' % (used * 100), flush=True)
 def edit(L): bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in L]; bpy.context.view_layer.objects.active = L[0]; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
 def srgb(c): return np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-6) ** (1 / 2.4) - .055)
+def islands(objs, size):
+    """texel -> number of the UV island it belongs to (0 outside)"""
+    lab = np.zeros((size, size), np.int32); base = 0
+    for o in objs:
+        me = o.data; n = len(me.loops); uv = np.empty(n * 2, np.float32); me.uv_layers.active.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2); vi = np.empty(n, np.int32); me.loops.foreach_get('vertex_index', vi); key = np.c_[vi, np.round(uv * 65536)].astype(np.int64); _, k = np.unique(key, axis=0, return_inverse=True); k = k.ravel(); F = [tuple(p.loop_indices) for p in me.polygons]
+        from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components; a = np.concatenate([[k[f[i]] for i in range(len(f))] for f in F]); b = np.concatenate([[k[f[(i + 1) % len(f)]] for i in range(len(f))] for f in F]); m = k.max() + 1; nc, c = connected_components(coo_matrix((np.ones(len(a), np.int8), (a, b)), shape=(m, m)), directed=False); P = uv * size
+        for f in F:
+            id_ = base + 1 + c[k[f[0]]]
+            for j in range(1, len(f) - 1):
+                A, B, C = P[f[0]], P[f[j]], P[f[j + 1]]; d = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1])
+                if abs(d) < 1e-9: continue
+                x0, x1 = max(0, int(min(A[0], B[0], C[0]) - 1)), min(size - 1, int(max(A[0], B[0], C[0]) + 1)); y0, y1 = max(0, int(min(A[1], B[1], C[1]) - 1)), min(size - 1, int(max(A[1], B[1], C[1]) + 1)); X, Y = np.meshgrid(np.arange(x0, x1 + 1) + .5, np.arange(y0, y1 + 1) + .5); u = ((X - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (Y - A[1])) / d; v = ((B[0] - A[0]) * (Y - A[1]) - (X - A[0]) * (B[1] - A[1])) / d; e = .75 / max(abs(d) ** .5, 1); q = (u > -e) & (v > -e) & (u + v < 1 + e); sub = lab[y0:y1 + 1, x0:x1 + 1]; sub[q & (sub == 0)] = id_
+        base += nc
+    return lab[::-1]
+def nearest(ok, lab):
+    """for every texel the baked texel to copy: inside an island never across its border, in the gutter the closest island"""
+    size = ok.shape[0]; iy, ix = np.mgrid[0:size, 0:size]; bad = ~ok & (lab > 0); done = ok & (lab > 0)
+    for l, sl in enumerate(nd.find_objects(lab), 1):
+        if sl is None or not bad[sl][lab[sl] == l].any(): continue
+        g = ok[sl] & (lab[sl] == l)
+        if g.sum() < 3: continue
+        w = bad[sl] & (lab[sl] == l); j = nd.distance_transform_edt(~g, return_distances=False, return_indices=True); iy[sl][w] = (j[0] + sl[0].start)[w]; ix[sl][w] = (j[1] + sl[1].start)[w]; done[sl] |= w
+    j = nd.distance_transform_edt(~done, return_distances=False, return_indices=True); return iy[j[0], j[1]], ix[j[0], j[1]]
 def grade(c, name):
     """lifts the darkest cloth and metal: phone screens in daylight swallow anything below 3 percent"""
-    k, p = (.93, .90) if name == 'soldier_a' else (.843, .785); L = np.maximum(c @ np.array([.2126, .7152, .0722]), 1e-4); return np.clip(c * (k * L ** p / L)[..., None], 0, 1)
+    k, p = (.93, .90) if name == 'soldier_a' else (.843, .785); L = np.maximum(c @ np.array([.2126, .7152, .0722]), 1e-4); o = c * (k * L ** p / L)[..., None]; L2 = k * L ** p; return np.clip(o * (1 + (1.35 * np.exp(-L2 / .075) if name == 'vm_arms' else 0))[..., None] if name == 'vm_arms' else o, 0, 1)
 def run(parts, groups, size, spp, name):
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.use_denoising = False; sc.cycles.use_adaptive_sampling = False; sc.render.use_persistent_data = True; sc.world = sc.world or bpy.data.worlds.new('w'); bk = bpy.data.materials.new('BK'); bk.use_nodes = True; tn = bk.node_tree.nodes.new('ShaderNodeTexImage'); bk.node_tree.nodes.active = tn; tn.select = True; tmp = {}; high = {}; by = {p['name']: p for p in parts}
     for g, (names, cage) in groups.items():
@@ -41,7 +64,7 @@ def run(parts, groups, size, spp, name):
             bpy.ops.object.select_all(action='DESELECT'); a = tmp[g]; a.hide_render = False; high[g].select_set(True); a.select_set(True); bpy.context.view_layer.objects.active = a
             bpy.ops.object.bake(type='NORMAL' if ps == 'nrm' else 'EMIT', use_selected_to_active=True, cage_extrusion=cage, max_ray_distance=cage * 2.4, margin=0, use_clear=False); a.hide_render = True
         px = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(px); res[ps] = px.reshape(size, size, 4)[::-1, :, :3].copy(); bpy.data.images.remove(im); print(ps, round(time.time() - t0, 1), 's', flush=True)
-    [M.show(m, 'view') for m in mats]; n = res['nrm']; ok = (res['alb'][..., 0] > -1) & (n[..., 0] > -1) & (res['orm'][..., 0] > -1) & (n[..., 2] > .30) & (res['orm'][..., 0] > .005); miss = 1 - ok.mean(); ix = nd.distance_transform_edt(~ok, return_distances=False, return_indices=True)
+    [M.show(m, 'view') for m in mats]; n = res['nrm']; ok = (res['alb'][..., 0] > -1) & (n[..., 0] > -1) & (res['orm'][..., 0] > -1) & (n[..., 2] > .30) & (res['orm'][..., 0] > .005); miss = 1 - ok.mean(); ix = nearest(ok, islands(list(tmp.values()), size))
     for k in res: res[k] = res[k][ix[0], ix[1]]                                 # gaps and gutters take the nearest baked texel
     ao = nd.gaussian_filter(res['orm'][..., 1], .9); n = res['nrm'] * 2 - 1; n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6); n = n * .5 + .5
     A = np.dstack([srgb(grade(np.clip(res['alb'], 0, 1), name)), np.clip(res['orm'][..., 0], .04, 1)]); B = np.dstack([n[..., 0], n[..., 1], np.clip(ao, 0, 1)]); save_img(Image.fromarray((A * 255 + .5).astype(np.uint8), 'RGBA'), f'{MODELS}/{name}_a'); save_img(Image.fromarray((np.clip(B, 0, 1) * 255 + .5).astype(np.uint8), 'RGB'), f'{MODELS}/{name}_n'); print('empty texels %.0f%%' % (miss * 100)); [bpy.data.objects.remove(t) for t in tmp.values()]

@@ -3,7 +3,7 @@ extends Node
 const PATH := "user://zarba.json"
 signal changed
 var p := {"name": "Ҷанговар", "lvl": 1, "xp": 0, "money": 1500, "trophies": 0, "kills": 0, "deaths": 0, "hs": 0, "wins": 0, "matches": 0, "shots": 0, "hits": 0, "time": 0.0, "mvp": 0, "own": ["barq", "palang", "kord"], "up": {}, "skin": {}, "skins": {}, "prim": "barq", "day": "", "streak": 0, "quests": [], "qday": "", "named": false, "seen": false}
-var s := {"lang": 0, "gfx": -1, "fps": 60, "sens": 0.42, "sens_ads": 0.34, "autofire": true, "assist": true, "vol": 0.9, "music": 0.5, "dmgtext": true, "fire2": false, "showfps": false, "layout": {}, "mode": "bomb", "diff": 0}
+var s := {"lang": -1, "gfx": -1, "fps": 60, "sens": 0.42, "sens_ads": 0.34, "autofire": true, "assist": true, "vol": 0.9, "music": 0.5, "dmgtext": true, "fire2": false, "showfps": false, "layout": {}, "mode": "bomb", "diff": 0}
 var last := {}                 # result of the last match for the result screen
 var compat := false            # OpenGL fallback on phones without Vulkan
 var tests := {}                # command line overrides for automatic checks
@@ -15,7 +15,10 @@ func _ready() -> void:
 		if d is Dictionary:
 			for k in d.get("p", {}): if p.has(k): p[k] = _fix(d.p[k], p[k])
 			for k in d.get("s", {}): if s.has(k): s[k] = _fix(d.s[k], s[k])
+	if int(s.lang) < 0 or int(s.lang) > 2: s.lang = Loc.by_phone()
+	if tests.has("lang"): s.lang = int(tests.lang)
 	Loc.lang = int(s.lang)
+	if String(p.name) in Loc.HERO: p.name = Loc.HERO[Loc.lang]
 	if int(s.gfx) < 0: s.gfx = _guess_gfx()
 	apply()
 func _fix(v: Variant, like: Variant) -> Variant: return int(v) if like is int and v is float else v

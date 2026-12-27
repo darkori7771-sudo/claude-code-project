@@ -56,6 +56,11 @@ def glove_detail(h, R):
     for i, f in enumerate(grasp.FING + ('thumb',)):
         k = 2 if f == 'thumb' else 1; a, u, v, ln, r = L(f, k); m = own == i; c = CUT[f] * ln; hem = sm(c - .0052, c - .0040, a) * m; H += hem * .00065; s1 = np.exp(-((a - (c - .0050)) / .00045) ** 2) * m; s2 = np.exp(-((np.abs(np.arctan2(v, u)) - 1.15) * r / .00050) ** 2) * m * (1 - hem); H -= (s1 + s2) * .00055; seam = np.maximum(seam, np.maximum(s1, s2)); H += m * (1 - hem) * np.sin(a * 1500 + 3 * fbm(R, 120, 5)) * .00012
         if f != 'thumb': b = np.exp(-(((a + .001) / .0105) ** 4 + (v / .0088) ** 4)) * sm(.1, .5, u / r); H += b * .0016; ring_ = np.exp(-((((a + .001) / .0118) ** 4 + (v / .0098) ** 4 - 1) / .22) ** 2) * sm(.1, .5, u / r); H -= ring_ * .0005; seam = np.maximum(seam, ring_ * .8)
+    lat = q @ np.cross(h.d, h.n) * (1 if h.S == 'r' else -1); back = sm(.002, .008, dn) * (own < 0)
+    se = lambda ca, cl_, ra, rl, p=3.2: (np.abs((al - ca) / ra) ** p + np.abs((lat - cl_) / rl) ** p) ** (1 / p)          # rounded panels on the back of the hand
+    for ca, cl_, ra, rl, up in ((.050, .002, .031, .029, .00055),):
+        e = se(ca, cl_, ra, rl); H += sm(1.0, .93, e) * back * up; g_ = np.exp(-((e - 1.0) * ra / .00055) ** 2) * back; st = np.exp(-((e - .925) * ra / .00040) ** 2) * back * (np.sin(np.arctan2(lat - cl_, al - ca) * 95) > -.35); H -= g_ * .0008 + st * .00028; seam = np.maximum(seam, np.maximum(g_, st * .7))
+    w_ = (np.array(h.J['index_01_' + h.S][0]) + np.array(h.J['thumb_02_' + h.S][0])) / 2; dw = np.linalg.norm(R - w_, axis=1); sad = sm(.030, .027, dw); rs = np.exp(-((dw - .0285) / .00055) ** 2); H += sad * .0005; H -= rs * .0006; seam = np.maximum(seam, rs * .8); pal = np.maximum(pal, sad)                     # leather patch between thumb and finger
     side = np.exp(-(dn / .0011) ** 2) * (own < 0) * sm(.01, .03, al); H -= side * .0006; seam = np.maximum(seam, side); return H, pal, np.clip(seam, 0, 1)
 def split(H, h, extra=0.0, arm=None):
     """faces of the glove (with a bit of the forearm) and of the bare fingers"""

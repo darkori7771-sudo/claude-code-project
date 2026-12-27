@@ -62,7 +62,7 @@ func _draw() -> void:
 	if Game.s.showfps: Ui.text(self, Ui.body, Vector2(230, 200), fps_s, 15, Color(0.6, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
 func _mark(cam: Camera3D, p: Vector3, s: String, c: Color) -> void:
 	var b := cam.is_position_behind(p); var q := cam.unproject_position(p); if b: q = Vector2(size.x - q.x, size.y - 90.0)
-	q = Vector2(clampf(q.x, 260, size.x - 400), clampf(q.y, 120, size.y - 210)); draw_circle(q, 15, Color(c, 0.80)); Ui.text(self, Ui.head_n, q, s, 20, Color(0.08, 0.05, 0.02), HORIZONTAL_ALIGNMENT_CENTER, -1, false); Ui.text(self, Ui.body, q + Vector2(0, 25), "%d м" % int(pl.global_position.distance_to(p)), 14, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER)
+	q = Vector2(clampf(q.x, 260, size.x - 400), clampf(q.y, 120, size.y - 210)); draw_circle(q, 15, Color(c, 0.80)); Ui.text(self, Ui.head_n, q, s, 20, Color(0.08, 0.05, 0.02), HORIZONTAL_ALIGNMENT_CENTER, -1, false); Ui.text(self, Ui.body, q + Vector2(0, 25), "%d %s" % [int(pl.global_position.distance_to(p)), Loc.m()], 14, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER)
 func _cross(C: Vector2) -> void:
 	var ads := pl.vm.ads; var c := Color(1, 0.30, 0.22, 0.95) if pl.aim_at and hitm <= 0.0 and pl.fwd().angle_to(pl.aim_at.chest_p() - pl.eye()) < 0.03 else Color(1, 1, 1, 0.92)
 	if pl.w().id in ["barq", "mor"] and ads > 0.9: draw_circle(C, 3.2, Color(1, 0.16, 0.08)); draw_circle(C, 6.0, Color(1, 0.16, 0.08, 0.25))
@@ -90,7 +90,7 @@ func _top(W: float) -> void:
 func _weapon(W: float) -> void:
 	if not pl.alive: panel = Rect2(); return
 	panel = Rect2(W - 250, 12, 214, 84); draw_colored_polygon(Ui.cut(panel, 12), Color(0.03, 0.055, 0.085, 0.70)); var d := pl.wd(); var tx: Texture2D = icons[pl.w().id]; if tx: var s := tx.get_size(); var k := minf(150.0 / s.x, 44.0 / s.y); draw_texture_rect(tx, Rect2(Vector2(W - 236, 18 + (44 - s.y * k) * 0.5), s * k), false)
-	Ui.text(self, Ui.body, Vector2(W - 48, 26), d.n, 15, Ui.DIM, HORIZONTAL_ALIGNMENT_RIGHT, 70)
+	Ui.text(self, Ui.body, Vector2(W - 48, 26), Loc.gun(pl.w().id), 15, Ui.DIM, HORIZONTAL_ALIGNMENT_RIGHT, 70)
 	if d.cls != "knife": var am := int(pl.w().ammo); Ui.text(self, Ui.head_n, Vector2(W - 104, 74), str(am), 34, Ui.RED if am <= int(d.mag) * 0.25 else Ui.TXT, HORIZONTAL_ALIGNMENT_RIGHT); Ui.text(self, Ui.body, Vector2(W - 96, 78), "/ %d" % int(pl.w().res), 20, Ui.DIM)
 	for i in pl.inv.size(): draw_rect(Rect2(W - 236 + i * 26, 82, 22, 4), Ui.TEAL if i == pl.cur else Color(1, 1, 1, 0.25))
 func _health(_W: float, H: float) -> void:

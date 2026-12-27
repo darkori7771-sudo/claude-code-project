@@ -16,10 +16,11 @@ func tick(dt: float, frozen: bool) -> void:
 	if not alive: return
 	if spawn_t > 0.0: spawn_t -= dt
 	_see(dt); if not frozen: _think(dt)
-	var wish := Vector3.ZERO if frozen else _steer(dt); _aim(dt, wish); walk(dt, wish, hop); hop = false; tick_weapon(dt); if not frozen: _shoot(dt)
+	var wish := Vector3.ZERO if frozen else _steer(dt); var bk := -wish.dot(flat()); if bk > 0.3: wish *= lerpf(1.0, 0.72, bk)                # nobody runs backwards at full speed
+	_aim(dt, wish); walk(dt, wish, hop); hop = false; tick_weapon(dt); if not frozen: _shoot(dt)
 	sol.rotation.y = lerp_angle(sol.rotation.y, yaw, 1.0 - exp(-dt * 14.0)); sol.aim.pitch = lerpf(sol.aim.pitch, pitch, 1.0 - exp(-dt * 12.0))
 	if use_h > 0.0: sol.go("plant")
-	else: sol.move(hvel, crouch, is_on_floor() or air < 0.15, sol.rotation.y, dt)
+	elif sol.move(hvel, crouch, is_on_floor() or air < 0.15, sol.rotation.y, dt, foe != null or rl > 0.0 or heard_t > 0.0 or ar.now - last_shot < 1.0 or ar.now - last_hurt < 1.4): boot()
 	lit -= dt; if lit <= 0.0: lit = 0.12; light = light.lerp(LightGrid.at(global_position), 0.6); sol.light(light)
 	var on := sol.vis.is_on_screen()                                         # hidden soldiers skip their animation
 	if sol.tree.active != on: sol.tree.active = on
@@ -94,5 +95,10 @@ func _shoot(dt: float) -> void:
 	cd = 60.0 / float(wd().rpm) * (1.0 if c in ["auto", "smg"] else lerpf(1.7, 1.15, skill)); w().ammo -= 1; last_shot = ar.now; var sp := deg_to_rad(float(wd().spread) if c == "shot" else lerpf(2.1, 0.75, skill) + bloom * 0.5); bloom = minf(2.2, bloom + float(wd().bloom)); sol.aim.recoil = 0.05
 	ar.shoot(self, eye(), fwd(), w().id, sol.muzzle_p(), sp); ar.gun_sound(self); burst += 1; if burst >= randi_range(3, 5 + int(6.0 * skill)): burst = 0; rest = lerpf(0.55, 0.16, skill) * randf_range(0.6, 1.4)
 func die(from: Actor, wid: String, head: bool) -> void:
-	super(from, wid, head); foe = null; use_h = 0.0; var b := false; if from: b = (from.global_position - global_position).dot(sol.global_transform.basis.z) < 0.0
-	sol.tree.active = true; sol.die("death_b" if b and not head else (["death_b", "death_s"][randi() % 2] if b else "death_f"))
+	var v := hvel; var low := crouch > 0.5; super(from, wid, head); foe = null; use_h = 0.0; var shot := -flat()
+	if from and from != self: shot = (global_position - from.global_position).normalized()
+	sol.tree.active = true; sol.die(shot, v, head, low, ar)
+func boot() -> void:
+	"""footstep at the exact moment of the visible step"""
+	foot = 0.0
+	if crouch < 0.5: Sfx.step(global_position, -4.0 if ar.enemies(self, ar.player) else -13.0, false)

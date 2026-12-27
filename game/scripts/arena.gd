@@ -28,7 +28,7 @@ func _ready() -> void:
 	player = Player.new(); player.nick = Game.p.name; player.team = 0; player.level = int(Game.p.lvl); player.ar = self; player.touch = touch; player.hud = hud; add_child(player); player.give(Game.tests.get("gun", Game.p.prim), Game.up(Game.p.prim)); player.give("palang", Game.up("palang")); player.give("kord", Game.up("kord")); actors.append(player); hud.pl = player
 	var names := DB.NAMES.duplicate(); names.shuffle(); var sk := Game.bot_skill(); var guns := ["barq", "sher", "mor", "sher", "barq", "tufon", "mor", "uqob"]; var n := 12 if mode != "ffa" else 10
 	for i in range(1, n):
-		var b := Bot.new(); b.ar = self; b.team = (0 if i < 6 else 1) if mode != "ffa" else i; b.nick = names[i]; b.skill = clampf(sk + randf_range(-0.16, 0.16), 0.04, 1.0); b.level = clampi(int(Game.p.lvl) + randi_range(-2, 4), 1, 40); b.skin = randi() % DB.SKINS.size() if randf() < 0.35 else 0; add_child(b); b.give(guns[randi() % (guns.size() if sk > 0.2 else 7)], 1 + int(b.skill * 5)); b.give("palang", 1); actors.append(b)
+		var b := Bot.new(); b.ar = self; b.team = (0 if i < 6 else 1) if mode != "ffa" else i; b.nick = Loc.nick(names[i]); b.skill = clampf(sk + randf_range(-0.16, 0.16), 0.04, 1.0); b.level = clampi(int(Game.p.lvl) + randi_range(-2, 4), 1, 40); b.skin = randi() % DB.SKINS.size() if randf() < 0.35 else 0; add_child(b); b.give(guns[randi() % (guns.size() if sk > 0.2 else 7)], 1 + int(b.skill * 5)); b.give("palang", 1); actors.append(b)
 	att = 1 if randf() < 0.5 else 0
 	if Game.tests.has("att"): att = int(Game.tests.att)
 	auto = Game.tests.has("autoplay"); await get_tree().physics_frame; space = get_world_3d().direct_space_state; place_all(); Sfx.set_wind(true); Sfx.set_music(false)
