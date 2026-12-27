@@ -65,7 +65,7 @@ func move(v: Vector3, crouch: float, on_floor: bool, face: float, dt: float, ale
 	var len: float = tree.get("parameters/%s/current_length" % state); var ph := fposmod(float(tree.get("parameters/%s/current_position" % state)) / maxf(len, 0.01), 1.0); var hit := false
 	for s in [STRIKE[state].x, STRIKE[state].y]: if (phase < s and ph >= s) or (ph < phase and (s <= ph or s > phase)): hit = true
 	phase = ph; return hit and sp > 1.0
-func die(shot: Vector3, v: Vector3, head: bool, low: bool, ar: Arena) -> void:
+func die(shot: Vector3, v: Vector3, head: bool, low: bool, ar) -> void:
 	"""shot: flight of the bullet, v: own velocity. Chooses a fall that has room, lets the body slide a little and rest on the real floor"""
 	var b := global_transform.basis.orthonormalized(); var d := b.inverse() * shot; var m := b.inverse() * v; var sp := Vector2(m.x, m.z).length(); var ahead := sp > 3.0 and absf(atan2(m.x, -m.z)) < 0.95; var want: Array[String] = []
 	if low: want = ["death_c"]
@@ -76,17 +76,17 @@ func die(shot: Vector3, v: Vector3, head: bool, low: bool, ar: Arena) -> void:
 	else: want = ["death_f0", "death_f1"]
 	want.shuffle(); var rest: Array[String] = ["death_h0", "death_h1", "death_b2", "death_l", "death_b1", "death_f1", "death_r"]; rest.shuffle(); want.append_array(rest); var o := global_position + Vector3.UP * 0.5; var kind := "death_h1"; var turn := legs if ahead else 0.0; var end := Vector3.ZERO
 	for k in want:
-		var f: Vector2 = FALL[k][0]; var g := b * (Basis(Vector3.UP, turn) * Vector3(f.x, 0, -f.y)); if not ar.ray(o, o + g + g.normalized() * 0.2).is_empty(): continue
+		var f: Vector2 = FALL[k][0]; var g := b * (Basis(Vector3.UP, turn) * Vector3(f.x, 0, -f.y)); if not (ar.ray(o, o + g + g.normalized() * 0.2) as Dictionary).is_empty(): continue
 		kind = k; end = g * 0.55; break
 	body.rotation.y = turn; tr.xfade_time = 0.10; go(kind); var off := Vector3.ZERO
 	if not kind.begins_with("death_run"):
 		var s := Vector3(v.x, 0, v.z) * 0.15
-		if s.length() > 0.1 and ar.ray(o, o + end + s + s.normalized() * 0.5).is_empty(): off = s
-	var fl := ar.ray(global_position + end + off + Vector3.UP * 0.9, global_position + end + off + Vector3.DOWN * 2.5); var dy := clampf(fl.position.y - global_position.y, -2.4, 0.5) if not fl.is_empty() else 0.0
+		if s.length() > 0.1 and (ar.ray(o, o + end + s + s.normalized() * 0.5) as Dictionary).is_empty(): off = s
+	var fl: Dictionary = ar.ray(global_position + end + off + Vector3.UP * 0.9, global_position + end + off + Vector3.DOWN * 2.5); var dy := clampf(fl.position.y - global_position.y, -2.4, 0.5) if not fl.is_empty() else 0.0
 	var tw := create_tween().set_parallel(true); var l := b.inverse() * off; var hit: float = FALL[kind][1]
 	if off != Vector3.ZERO: tw.tween_property(body, "position:x", l.x, 0.55).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD); tw.tween_property(body, "position:z", l.z, 0.55).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	if absf(dy) > 0.02: tw.tween_property(body, "position:y", dy, hit * 0.7).set_delay(hit * 0.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	var snd := global_position + end; tw.tween_callback(func() -> void: Sfx.at("fall%d" % (randi() % 4), snd, -3.0, randf_range(0.92, 1.06), 4.5)).set_delay(hit * 0.92); if gun_id != "kord": tw.tween_callback(func() -> void: Sfx.at("gun_drop", snd, -7.0, randf_range(0.92, 1.08), 4.0)).set_delay(0.55)
+	var snd := global_position + end; tw.tween_callback(func() -> void: ar.snd("fall%d" % (randi() % 4), snd, -3.0, 4.5)).set_delay(hit * 0.92); if gun_id != "kord": tw.tween_callback(func() -> void: ar.snd("gun_drop", snd, -7.0, 4.0)).set_delay(0.55)
 	blob.visible = false; dead = true; aim.on = false; tree.set("parameters/os/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT); get_tree().create_timer(0.09).timeout.connect(_drop)
 func _drop() -> void:
 	"""the weapon slips out of the dying hands and lands by itself"""

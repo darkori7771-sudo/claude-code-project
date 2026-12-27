@@ -49,6 +49,7 @@ func alive(t: int) -> int:
 	for a in actors: if a.team == t and a.alive: n += 1
 	return n
 func later(t: float, f: Callable) -> void: timers.append({"t": t, "f": f})
+func snd(n: String, p: Vector3, db: float, unit: float) -> void: Sfx.at(n, p, db, randf_range(0.92, 1.07), unit)
 func ray(a: Vector3, b: Vector3) -> Dictionary: var q := PhysicsRayQueryParameters3D.create(a, b, 1); return space.intersect_ray(q)
 func visible(a: Vector3, b: Vector3) -> bool: return ray(a, b).is_empty() and not fx.blocked(a, b)
 func site_dist(a: Actor) -> float: var s: Vector3 = SITE[plan]; return Vector2(a.global_position.x - s.x, a.global_position.z - s.z).length()

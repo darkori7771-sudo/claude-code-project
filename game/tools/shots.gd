@@ -70,7 +70,7 @@ func _poses() -> void:
 		if k[1] == "fire": p.vm.kick = 0.16; p.vm.tick(0.001); ar.fx.flash(p.vm.muzzle_w() - p.cam.global_basis.z * 0.05, 0.3, true); ar.fx.tracer(p.vm.muzzle_w(), Vector3(0.6, 1.3, -16)); ar.fx.impact(Vector3(-1.2, 1.4, -11.3), Vector3(0, 0, 1)); ar.fx.blood(Vector3(1.2, 1.3, -4.0), Vector3(0, 0, -1)); p.on_hit_done(ar.actors[8], 68, true, false, Vector3(1.2, 1.5, -4.0))
 		if k[1] == "boom":
 			ar.fx.explosion(Vector3(-1.0, 0.3, -1.5))
-			for i in 5: await get_tree().process_frame
+			for i in int(Game.tests.get("wait", "3")): await get_tree().process_frame
 		if k[1] == "smoke":
 			ar.fx.smoke(Vector3(-2.2, 0.0, 0.5))
 			for i in 75: await get_tree().process_frame
@@ -79,8 +79,24 @@ func _poses() -> void:
 				var a := ar.actors[i]
 				if a is Bot: a.global_position = Vector3(-2.6 + (i % 6) * 1.15, 0.05, 6.2 - (i % 2) * 1.4 - float(i / 6) * 2.4); a.yaw = PI + 0.25 * (i % 3 - 1); a.sol.rotation.y = a.yaw; a.light = LightGrid.at(a.global_position); a.sol.light(a.light); a.sol.go(["idle", "crouch", "run_f"][i % 3])
 			for i in 6: await get_tree().process_frame
+		if k[1] in ["fall", "run"]: await _stage(k[1], p, ar, v); continue
 		v.disable_3d = false; await get_tree().process_frame; await get_tree().process_frame; await _save("p_" + q.replace(":", "_")); v.disable_3d = true
 	get_tree().quit()
+func _stage(what: String, p: Player, ar: Arena, v: Viewport) -> void:
+	"""soldiers in a row falling or running, several moments; use with --fixed-fps 30"""
+	p.vm.visible = false; ar.hud.visible = false; p.touch.visible = false; p.cam.global_position = Vector3(0.0, 1.9, 7.4); p.cam.rotation = Vector3(-0.17, 0, 0); p.cam.fov = 58.0; var L: Array[Bot] = []
+	for a in ar.actors: if a is Bot and L.size() < 7: L.append(a)
+	for a in ar.actors: if a is Bot and a not in L: a.global_position = Vector3(0, -40, 0)
+	var dirs := [Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1)]
+	for i in L.size(): var a := L[i]; a.global_position = Vector3(-4.2 + i * 1.4, 0.05, 1.2 if what == "fall" else 2.6 - i * 0.7); a.yaw = PI if what == "fall" else (-PI / 2 if i < 4 else PI); a.sol.rotation.y = a.yaw; a.sol.tree.active = true; a.sol.go("idle" if what == "fall" else "run_f"); a.light = LightGrid.at(a.global_position); a.sol.light(a.light)
+	for i in 12: await get_tree().process_frame
+	if what == "fall": for i in L.size(): var a := L[i]; a.sol.die(a.sol.global_transform.basis * dirs[i], a.sol.global_transform.basis * Vector3(0, 0, -4.5) if i == 5 else Vector3.ZERO, i == 4, false, ar)
+	var n := 0
+	for m in ([5, 12, 20, 30, 50] if what == "fall" else [14, 18, 22, 26]):
+		while n < m:
+			if what == "run": for i in L.size(): var a := L[i]; var d: Vector3 = a.sol.global_transform.basis * [Vector3(0, 0, -4.9), Vector3(0, 0, -4.9), Vector3(4.5, 0, 0), Vector3(-4.5, 0, 0), Vector3(0, 0, -4.9), Vector3(0, 0, 3.5), Vector3(0, 0, -4.9)][i]; a.sol.move(d, 0.0, true, a.sol.rotation.y, 1.0 / 30.0, i != 1 and i != 6)
+			await get_tree().process_frame; n += 1
+		v.disable_3d = false; await get_tree().process_frame; n += 1; await _save("s_%s_%02d" % [what, m]); v.disable_3d = true
 func _film() -> void:
 	"""--film=lobby or --film=from,to (match seconds); used with --write-movie"""
 	var v := get_viewport()
