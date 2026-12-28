@@ -191,7 +191,7 @@ export function Core({ live, state, offline, place }: { live: Pick<Live, "levels
       const w = cv.clientWidth, h = cv.clientHeight;
       if (!w || !h) return;
       if (!document.hidden && u.uBoot.value === 1 && ++counted) {
-        if (dt > 0.026) slow++;
+        if (dt > 0.045) slow++; // below 22 fps; Safari itself caps at 30 in Low Power Mode, which is not slowness
         if (counted === 90) {
           if (slow > 60 && quality > 0.5) { quality = quality > 1.25 ? 1.25 : quality > 1 ? 1 : 0.5; bloom.enabled = quality >= 1; W = 0; }
           counted = slow = 0;
@@ -199,7 +199,7 @@ export function Core({ live, state, offline, place }: { live: Pick<Live, "levels
       }
       if (w !== W || h !== H) {
         W = w; H = h;
-        const dpr = Math.min(Math.max(quality, 0.75), devicePixelRatio || 1);
+        const dpr = Math.min(Math.max(quality, 1), devicePixelRatio || 1);
         renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
         composer.setPixelRatio(dpr); composer.setSize(w, h);
         camera.aspect = w / h;

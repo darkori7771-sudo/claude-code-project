@@ -1,0 +1,12 @@
+{
+  "id": "tajjarvisTelegram",
+  "name": "TajJarvis → Telegram",
+  "nodes": [
+    { "id": "a1", "name": "TajJarvis", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0], "webhookId": "tajjarvis-telegram",
+      "parameters": { "httpMethod": "POST", "path": "tajjarvis-telegram", "responseMode": "lastNode", "options": {} } },
+    { "id": "a2", "name": "Telegram", "type": "n8n-nodes-base.telegram", "typeVersion": 1.2, "position": [260, 0],
+      "parameters": { "resource": "message", "operation": "sendMessage", "chatId": "@CHANNEL_NAME", "text": "={{ $json.body.text }}", "additionalFields": { "appendAttribution": false } } }
+  ],
+  "connections": { "TajJarvis": { "main": [[{ "node": "Telegram", "type": "main", "index": 0 }]] } },
+  "settings": { "executionOrder": "v1" }
+}
