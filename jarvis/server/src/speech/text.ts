@@ -136,9 +136,9 @@ export class SentenceSplitter {
         if (this.buf.slice(0, r.index).trim().length >= 12 || r[0].includes("\n")) { cut = m.lastIndex; break; }
       }
       // A long first clause may start at a comma to cut the initial silence.
-      if (cut < 0 && this.first && this.buf.length > 90) {
-        const c = this.buf.slice(40).search(/[,;:—]\s/);
-        if (c >= 0) cut = 40 + c + 2;
+      if (cut < 0 && this.first && this.buf.length > 60) {
+        const c = this.buf.slice(25).search(/[,;:—]\s/);
+        if (c >= 0) cut = 25 + c + 2;
       }
       if (cut < 0) return out;
       const s = this.buf.slice(0, cut).trim();

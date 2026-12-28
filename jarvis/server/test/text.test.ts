@@ -114,3 +114,19 @@ test("macOS readings", () => {
   assert.equal(parseBattery("Now drawing from 'AC Power'"), null);
   assert.equal(parseMemory("System-wide memory free percentage: 62%")!.toFixed(2), "0.38");
 });
+
+test("recognition starts at a short pause and survives a longer sentence", async () => {
+  const { listenBySegments } = await import("../src/speech/types.ts");
+  const tone = (sec: number, amp: number) => { const b = Buffer.alloc(Math.round(sec * 16000) * 2); for (let i = 0; i < b.length / 2; i++) b.writeInt16LE(Math.round(amp * Math.sin(i / 8)), i * 2); return b; };
+  const calls: { sec: number; aborted: () => boolean }[] = [], finals: string[] = [], errors: Error[] = [];
+  const s = listenBySegments(async (pcm, signal) => { calls.push({ sec: pcm.length / 32000, aborted: () => !!signal?.aborted }); if (calls.length === 1) throw new Error("dropped attempt"); return `t${calls.length}`; }, { partial() {}, final: (t) => finals.push(t), error: (e) => errors.push(e) });
+  s.push(Buffer.concat([tone(0.5, 0), tone(1, 4000), tone(0.5, 0)]));
+  assert.equal(calls.length, 1, "asked before the pause is over");
+  s.push(Buffer.concat([tone(1, 4000), tone(0.45, 0)]));
+  assert.ok(calls[0]!.aborted(), "the owner went on: the first attempt is dropped");
+  assert.equal(calls.length, 2);
+  s.push(tone(0.6, 0));
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual([finals, errors.length, calls.length], [["t2"], 0, 2]);
+  assert.ok(calls[1]!.sec > 2.5);
+});

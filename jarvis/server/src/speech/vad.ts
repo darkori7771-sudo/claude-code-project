@@ -2,8 +2,8 @@
 export const RATE = 16000;
 const FRAME = 320; // 20 ms
 
-export interface VadOptions { silenceMs: number; prerollMs: number; minSpeechMs: number; maxSpeechMs: number }
-const DEFAULTS: VadOptions = { silenceMs: 700, prerollMs: 500, minSpeechMs: 240, maxSpeechMs: 25_000 };
+export interface VadOptions { silenceMs: number; /** Offer the utterance after this much silence, before it is certain that it ended. */ earlyMs: number; prerollMs: number; minSpeechMs: number; maxSpeechMs: number }
+const DEFAULTS: VadOptions = { silenceMs: 700, earlyMs: Infinity, prerollMs: 500, minSpeechMs: 240, maxSpeechMs: 25_000 };
 
 export class Vad {
   private o: VadOptions;
@@ -14,9 +14,10 @@ export class Vad {
   private hot = 0;
   private voiced = 0;
   private silent = 0;
+  private offered = false;
   speaking = false;
 
-  constructor(private on: { start?(): void; segment(pcm: Buffer): void }, options: Partial<VadOptions> = {}) {
+  constructor(private on: { start?(): void; early?(pcm: Buffer): void; resumed?(): void; segment(pcm: Buffer): void }, options: Partial<VadOptions> = {}) {
     this.o = { ...DEFAULTS, ...options };
   }
 
@@ -52,7 +53,11 @@ export class Vad {
       return;
     }
     this.seg.push(Buffer.from(f));
-    if (loud) { this.voiced++; this.silent = 0; } else this.silent++;
+    if (loud) {
+      this.voiced++; this.silent = 0;
+      if (this.offered) { this.offered = false; this.on.resumed?.(); }
+    } else this.silent++;
+    if (!this.offered && this.silent * 20 >= this.o.earlyMs && this.voiced * 20 >= this.o.minSpeechMs) { this.offered = true; this.on.early?.(Buffer.concat(this.seg)); }
     if (this.silent * 20 >= this.o.silenceMs || this.seg.length * 20 >= this.o.maxSpeechMs) this.finish();
   }
 
@@ -60,7 +65,7 @@ export class Vad {
   finish(): void {
     if (!this.speaking) return;
     const seg = this.seg, ok = this.voiced * 20 >= this.o.minSpeechMs;
-    this.speaking = false;
+    this.speaking = this.offered = false;
     this.seg = [];
     this.voiced = this.silent = 0;
     if (ok) this.on.segment(Buffer.concat(seg));

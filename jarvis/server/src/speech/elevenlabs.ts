@@ -52,6 +52,9 @@ function onRefused(ws: WebSocket, blocked: () => void, failed: (e: Error) => voi
   ws.on("error", (e) => { if (opened) failed(new UserError("eleven_offline", `ElevenLabs connection: ${e.message}`)); else blocked(); });
 }
 
+/** The default voice per account. */
+const chosen = new Map<string, string>();
+
 export class ElevenLabs implements SpeechProvider {
   readonly id = "elevenlabs";
   readonly supportsTags = true;
@@ -81,6 +84,8 @@ export class ElevenLabs implements SpeechProvider {
     return res;
   }
 
+  warm(): void { void fetch(this.base, { method: "HEAD", signal: AbortSignal.timeout(5000) }).then((r) => r.body?.cancel(), () => {}); }
+
   private ws(path: string, params: URLSearchParams): WebSocket {
     const proxy = process.env.HTTPS_PROXY ?? process.env.https_proxy;
     const url = `${this.base.replace(/^http/, "ws")}${path}?${params}`;
@@ -97,10 +102,13 @@ export class ElevenLabs implements SpeechProvider {
   /** The configured voice, else the measured best, else the first male voice in the account. */
   async resolveVoice(): Promise<string> {
     if (this.opts.voiceId) return this.opts.voiceId;
+    const known = chosen.get(this.key); // asking on every reply delayed each one by a whole request
+    if (known) return known;
     const all = await this.voices();
     const pick = all.find((v) => v.id === PREFERRED_VOICE) ?? all.find((v) => v.gender === "male") ?? all[0];
     if (!pick) throw new UserError("no_voice", "The ElevenLabs account has no voices. Add one from the Voice Library");
-    return (this.opts.voiceId = pick.id);
+    chosen.set(this.key, pick.id);
+    return pick.id;
   }
 
   /** The owner's own words come first. The API takes up to 100 short terms at this price. */
@@ -109,7 +117,7 @@ export class ElevenLabs implements SpeechProvider {
     return [...new Set([...own.slice(0, 60), ...KEYTERMS])].slice(0, 100);
   }
 
-  async transcribe(pcm: Buffer): Promise<string> {
+  async transcribe(pcm: Buffer, signal?: AbortSignal): Promise<string> {
     const form = new FormData();
     form.set("model_id", STT_BATCH);
     // Tajik alone: listing Russian and English made short Tajik phrases worse, and Russian speech is still recognised.
@@ -118,12 +126,12 @@ export class ElevenLabs implements SpeechProvider {
     // Measured on utterances only; long recordings are left alone.
     if (pcm.length < RATE * 2 * 30) for (const k of this.keyterms()) form.append("keyterms", k);
     form.set("file", new Blob([new Uint8Array(wav(pcm))], { type: "audio/wav" }), "audio.wav");
-    const body = (await (await this.http("/v1/speech-to-text", { method: "POST", body: form }, 300_000)).json()) as { text?: string };
+    const body = (await (await this.http("/v1/speech-to-text", { method: "POST", body: form, signal }, 300_000)).json()) as { text?: string };
     return (body.text ?? "").trim();
   }
 
   listen(on: SttEvents): SttStream {
-    if (!this.opts.webSocket || webSocketsBlocked) return listenBySegments((pcm) => this.transcribe(pcm), on);
+    if (!this.opts.webSocket || webSocketsBlocked) return listenBySegments((pcm, signal) => this.transcribe(pcm, signal), on, () => this.warm());
     let fallback: SttStream | null = null;
     const q = new URLSearchParams({
       model_id: STT_LIVE, audio_format: "pcm_16000", language_code: "tg",
@@ -151,7 +159,7 @@ export class ElevenLabs implements SpeechProvider {
     });
     onRefused(ws, () => {
       if (closed || fallback) return;
-      fallback = listenBySegments((pcm) => this.transcribe(pcm), on);
+      fallback = listenBySegments((pcm, signal) => this.transcribe(pcm, signal), on, () => this.warm());
       for (const c of queue.splice(0)) fallback.push(c);
     }, fail);
     ws.on("close", (code) => fallback || fail(new UserError("eleven_offline", `ElevenLabs closed the recognition session (${code})`)));

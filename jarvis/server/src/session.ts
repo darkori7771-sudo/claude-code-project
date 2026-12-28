@@ -16,7 +16,7 @@ const GREETING = { tg: "Лаббай, гӯш мекунам.", ru: "Слушаю
 
 const CONFIRM_Q = { tg: "Тасдиқ мекунед?", ru: "Подтверждаете?", en: "Do you confirm?", auto: "Тасдиқ мекунед?" };
 
-interface Turn { id: number; abort: AbortController; tts: TtsStream | null; spoken: string; done: Promise<void>; finish(): void; speaking: boolean; onScreen: boolean }
+interface Turn { onAudio?: () => void; id: number; abort: AbortController; tts: TtsStream | null; spoken: string; done: Promise<void>; finish(): void; speaking: boolean; onScreen: boolean }
 
 /**
  * One connected client. Pipeline: microphone -> VAD / streaming STT -> Claude -> sentences -> TTS -> client.
@@ -95,7 +95,8 @@ export class Session {
     try {
       this.stt = this.speech.pick("stt").listen({
         partial: (t) => this.onPartial(t),
-        final: (t) => void this.onFinal(t),
+        pausing: () => this.agent.warm(),
+        final: (t, spokenAt) => void this.onFinal(t, spokenAt),
         error: (e) => { this.stt = null; this.mic = false; this.wire.json({ type: "mic_stopped" }); this.fail(e); this.setIdle(); },
       });
       this.setIdle();
@@ -157,7 +158,7 @@ export class Session {
     if (this.s.settings.get().bargeIn && this.audible && (wordCount(text) >= 2 || isStopCommand(text) || matchWake(text) !== null)) this.interrupt(true);
   }
 
-  private async onFinal(raw: string): Promise<void> {
+  private async onFinal(raw: string, spokenAt?: number): Promise<void> {
     const text = this.s.dictionary.apply(raw);
     if (this.echo(text)) { this.wire.json({ type: "stt_partial", text: "" }); return; }
     if (this.audible && !this.s.settings.get().bargeIn && !isStopCommand(text)) return;
@@ -177,7 +178,7 @@ export class Session {
     if (isStopCommand(text)) { this.interrupt(true); return; }
     const command = matchWake(text);
     if (command === "") { this.interrupt(true); return this.sayOnly(GREETING[this.s.settings.get().replyLanguage]); }
-    await this.submit(command ?? text, "voice");
+    await this.submit(command ?? text, "voice", { spokenAt });
   }
 
   // --- turns --------------------------------------------------------------------
@@ -229,7 +230,7 @@ export class Session {
             audio: (pcm, rate) => {
               if (t.abort.signal.aborted) return;
               heard = true;
-              if (!t.speaking) { t.speaking = true; this.state("speaking"); }
+              if (!t.speaking) { t.speaking = true; this.state("speaking"); t.onAudio?.(); t.onAudio = undefined; }
               const head = Buffer.alloc(8);
               head.writeUInt32LE(t.id, 0); head.writeUInt32LE(rate, 4);
               this.wire.binary(Buffer.concat([head, pcm]));
@@ -277,7 +278,7 @@ export class Session {
     if (!this.closed && !this.playing) await this.sayOnly(text);
   }
 
-  async submit(text: string, channel: "voice" | "text", o: { attachments?: string[]; speak?: boolean } = {}): Promise<void> {
+  async submit(text: string, channel: "voice" | "text", o: { attachments?: string[]; speak?: boolean; spokenAt?: number } = {}): Promise<void> {
     if (!text && !o.attachments?.length) return;
     this.interrupt();
     while (this.turn) { // the cancelled turn must finish writing its transcript first
@@ -288,6 +289,15 @@ export class Session {
     if (this.closed) return;
     const t = this.begin();
     this.state("thinking");
+    // Real waiting times of this reply, so that "it is slow" can be traced to a stage.
+    const asked = Date.now(), since = o.spokenAt ?? asked;
+    let wrote = 0;
+    const report = () => {
+      const now = Date.now(), speed = { hear: asked - since, think: wrote - asked, voice: now - wrote, total: now - since };
+      this.wire.json({ type: "speed", ...speed });
+      console.log(`[speed] ${this.s.settings.get().model} hear=${speed.hear} think=${speed.think} voice=${speed.voice} total=${speed.total} ms`);
+    };
+    t.onAudio = report;
     const voice = channel === "voice" || o.speak ? this.voiceFor(t) : null;
     const strip = new TagStripper();
     try {
@@ -301,6 +311,7 @@ export class Session {
         conversationId: this.conversationId, text, channel: voice ? "voice" : "text", attachments: o.attachments, signal: t.abort.signal,
         emit: (e) => {
           if (e.type === "delta") {
+            if (!wrote && e.text.trim()) { wrote = Date.now(); if (!voice) report(); }
             const shown = strip.push(e.text);
             if (shown) this.wire.json({ type: "delta", turn: t.id, text: shown });
             voice?.say(e.text);

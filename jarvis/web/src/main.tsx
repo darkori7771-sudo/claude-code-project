@@ -6,7 +6,7 @@ import { type Attachment, type Msg, type Settings, api } from "./api";
 import { type Key, errText, formatDate, localHour, setUi, setZone, t, toolText } from "./i18n";
 import { Live, type State } from "./live";
 import { Core, type Place } from "./Core";
-import { Examples, LeftHud, RightHud } from "./Hud";
+import { Examples, LeftHud, RightHud, type Speed } from "./Hud";
 import { Documents, History, Memory, Plan, Services, SettingsPanel } from "./panels";
 import { Icon, Markdown, say } from "./ui";
 
@@ -72,6 +72,7 @@ function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [state, setState] = useState<State>("idle");
   const [online, setOnline] = useState(false);
+  const [speed, setSpeed] = useState<Speed | null>(null);
   const [lost, setLost] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [mic, setMic] = useState(false);
@@ -103,6 +104,7 @@ function App() {
       case "conversation": setConv(m.id); break;
       case "stt_partial": setHeard(m.text); break;
       case "stt_final": setHeard(""); break;
+      case "speed": setSpeed(m); break;
       case "wake": navigator.vibrate?.(40); break;
       case "turn_start":
         setView("chat");
@@ -208,7 +210,7 @@ function App() {
       </header>
       {menu && <nav className="sheet" aria-label={t("menu")}>{nav}</nav>}
       {chat ? <>
-        {big && w >= 1180 && <><LeftHud online={online} /><RightHud version={version} home={!talking} onSay={submit} /></>}
+        {big && w >= 1180 && <><LeftHud online={online} /><RightHud version={version} home={!talking} onSay={submit} speed={speed} /></>}
         <div className="desk" style={{ paddingTop: under }}>
           <p className={`readout ${shown}`} role="status">{label}</p>
           {talking ? <div className="feed" ref={feed}>{msgs.map((m) => <Message key={m.key} m={m} onFix={fix} />)}{heard && <div className="msg user hearing"><p>{heard}</p></div>}</div>

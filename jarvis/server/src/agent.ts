@@ -101,6 +101,9 @@ export class Agent {
     }
   }
 
+  /** Opens the connection while the last words are still being recognised. */
+  warm(): void { void fetch(this.s.config.anthropicBase ?? "https://api.anthropic.com", { method: "HEAD", signal: AbortSignal.timeout(5000) }).then((r) => r.body?.cancel(), () => {}); }
+
   async run(opts: {
     conversationId: string; text: string; attachments?: string[]; channel: "voice" | "text"; signal: AbortSignal;
     emit(e: AgentEvent): void; confirm(r: ConfirmRequest): Promise<boolean>;
@@ -110,7 +113,7 @@ export class Agent {
     const row = this.s.db.get("SELECT * FROM conversations WHERE id=?", conv);
     if (!row) throw new UserError("no_conversation", "conversation not found");
     const settings = this.s.settings.get();
-    const system: Anthropic.Beta.BetaTextBlockParam[] = [{ type: "text", text: row.system, cache_control: { type: "ephemeral" } }];
+    const system: Anthropic.Beta.BetaTextBlockParam[] = [{ type: "text", text: row.system, cache_control: { type: "ephemeral", ttl: "1h" } }]; // one person talks with long breaks
     const tools = JSON.parse(row.tools) as Anthropic.Beta.BetaToolUnion[];
 
     const last = this.s.db.get<{ display: string }>("SELECT display FROM messages WHERE conversation_id=? AND role='assistant' AND display IS NOT NULL ORDER BY id DESC LIMIT 1", conv);

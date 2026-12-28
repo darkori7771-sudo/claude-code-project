@@ -52,16 +52,22 @@ export function LeftHud({ online }: { online: boolean }) {
   );
 }
 
-export function RightHud({ version, home, onSay }: { version: number; home: boolean; onSay(text: string): void }) {
+export interface Speed { hear: number; think: number; voice: number; total: number }
+export function RightHud({ version, home, onSay, speed }: { version: number; home: boolean; onSay(text: string): void; speed: Speed | null }) {
   const [log, setLog] = useState<{ id: number; tool: string; outcome: string; created_at: string }[]>([]);
   useEffect(() => { api("GET", "/api/actions").then((a) => setLog(a.slice(0, 7)), () => {}); }, [version]);
   return (
     <aside className="hud right">
       <Pane title={t("plan")}><PlanList version={version} compact /></Pane>
+      {speed && <Pane title={t("speed")}><Reply s={speed} /></Pane>}
       {home && <Pane title={t("trySaying")}><Examples onSay={onSay} /></Pane>}
       {log.length > 0 && <Pane title={t("recent")}><ul className="log">{log.map((a) => { const [h, m] = clock(new Date(a.created_at)); return <li key={a.id} className={a.outcome === "ok" ? "" : "bad"}><time>{h}:{m}</time>{toolText(a.tool)}</li>; })}</ul></Pane>}
     </aside>
   );
 }
 
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)} ${t("sec")}`;
+const Reply = ({ s }: { s: Speed }) => (
+  <div className="speed"><b>{secs(s.total)}</b><ul>{([["hear", s.hear], ["think", s.think], ["voiceOut", s.voice]] as [Key, number][]).filter(([, v]) => v > 20).map(([k, v]) => <li key={k} style={{ flexGrow: v }}><i />{t(k)}<small>{secs(v)}</small></li>)}</ul></div>
+);
 export const Examples = ({ onSay }: { onSay(text: string): void }) => <ul className="says">{(["ex1", "ex2", "ex3", "ex4"] satisfies Key[]).map((k) => <li key={k}><button onClick={() => onSay(t(k))}>{t(k)}</button></li>)}</ul>;
