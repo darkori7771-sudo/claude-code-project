@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import WebSocket from "ws";
 import { type App, buildApp } from "../src/app.ts";
+import { Computer } from "../src/computer.ts";
 import { claudeStub, elevenStub, hookStub, type Reply } from "./stubs.ts";
 
 const PASSWORD = "a-long-password";
@@ -17,7 +18,7 @@ async function start(script: (b: any, n: number) => Reply, opts: { eleven?: bool
   const claude = await claudeStub(script);
   const eleven = await elevenStub();
   const env = { ...(opts.noKey ? {} : { ANTHROPIC_API_KEY: "sk-test-claude" }), ...(opts.eleven ? { ELEVENLABS_API_KEY: "el-test-key" } : {}) };
-  const app = await buildApp({ host: "127.0.0.1", port: 0, dataDir: dir, webDir: "/nonexistent", publicUrl: null, masterKey: null, setupToken: "setup", speechUrl: null, elevenBase: eleven.url, elevenWebSocket: !opts.https, anthropicBase: claude.url, youtubeBase: "http://127.0.0.1:1" }, env);
+  const app = await buildApp({ host: "127.0.0.1", port: 0, dataDir: dir, webDir: "/nonexistent", publicUrl: null, masterKey: null, setupToken: "setup", speechUrl: null, elevenBase: eleven.url, elevenWebSocket: !opts.https, anthropicBase: claude.url, youtubeBase: "http://127.0.0.1:1", computerControl: false }, env);
   const base = await app.server.listen({ host: "127.0.0.1", port: 0 });
   cleanups.push(async () => { await app.close(); claude.close(); eleven.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const setup = await fetch(`${base}/api/setup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "setup", password: PASSWORD }) });
@@ -220,6 +221,48 @@ describe("actions in the outside world", () => {
     x.c.ws.terminate();
     await new Promise((r) => setTimeout(r, 150));
     assert.equal(x.hook.calls.length, 0);
+  });
+});
+
+describe("the owner's Mac", () => {
+  const act = async (name: string, input: object) => {
+    const x = await start((_b, n) => (n === 1 ? { tools: [{ name, input }] } : { text: "Шуд." }));
+    const ran: string[][] = [];
+    x.app.services.computer = new Computer(true, async (f, a) => { ran.push([f, ...a]); });
+    const c = await Client.open(x.base, x.cookie);
+    c.send({ type: "text", text: "кушо" });
+    return { ...x, c, ran, result: () => x.claude.requests[1].messages.at(-1).content[0] };
+  };
+
+  test("opens a familiar site at once, an unfamiliar one only after approval", async () => {
+    const a = await act("open_website", { url: "youtube.com", summary: "Ютуб" });
+    await a.c.wait((e) => e.type === "turn_end");
+    assert.deepEqual(a.ran, [["/usr/bin/open", "https://youtube.com/"]]);
+    assert.ok(!a.c.events.some((e) => e.type === "confirm"));
+
+    const b = await act("open_website", { url: "https://youtube.com.evil.example/x", summary: "Сомона" });
+    const ask = await b.c.wait((e) => e.type === "confirm");
+    assert.equal(ask.detail, "https://youtube.com.evil.example/x");
+    b.c.send({ type: "confirm", id: ask.id, approve: false });
+    await b.c.wait((e) => e.type === "turn_end");
+    assert.equal(b.ran.length, 0);
+  });
+
+  test("refuses local files, scripts and option-like names", async () => {
+    for (const [tool, input] of [["open_website", { url: "file:///etc/passwd", summary: "файл" }], ["open_website", { url: "javascript:alert(1)", summary: "x1" }], ["open_app", { name: "-R /" }], ["open_app", { name: "../../x.command" }]] as const) {
+      const x = await act(tool, input);
+      await x.c.wait((e) => e.type === "turn_end");
+      assert.equal(x.result().is_error, true, JSON.stringify(input));
+      assert.equal(x.ran.length, 0);
+    }
+  });
+
+  test("says so when it does not run on the owner's Mac", async () => {
+    const x = await start((_b, n) => (n === 1 ? { tools: [{ name: "open_app", input: { name: "Telegram" } }] } : { text: "Не." }));
+    const c = await Client.open(x.base, x.cookie);
+    c.send({ type: "text", text: "Телеграмро кушо" });
+    await c.wait((e) => e.type === "turn_end");
+    assert.match(x.claude.requests[1].messages.at(-1).content[0].content, /only when JARVIS itself runs/);
   });
 });
 

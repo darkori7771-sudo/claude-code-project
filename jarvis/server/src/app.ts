@@ -10,6 +10,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
 import { Agent, UserError } from "./agent.ts";
 import { Auth } from "./auth.ts";
+import { Computer } from "./computer.ts";
 import type { Config } from "./config.ts";
 import { Db, now } from "./db.ts";
 import { AttachmentStore } from "./files.ts";
@@ -40,7 +41,7 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
   const vault = new Vault(db, config.dataDir, config.masterKey, env);
   const settings = new SettingsStore(db);
   const memory = new MemoryStore(db);
-  const services: Services = { db, vault, config, settings, memory };
+  const services: Services = { db, vault, config, settings, memory, computer: new Computer(config.computerControl) };
   const speech = new Speech(services);
   const files = new AttachmentStore(db, config.dataDir, speech.transcribe);
   const agent = new Agent(services, files);

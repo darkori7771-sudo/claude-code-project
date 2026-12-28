@@ -3,7 +3,7 @@ export const RATE = 16000;
 const FRAME = 320; // 20 ms
 
 export interface VadOptions { silenceMs: number; prerollMs: number; minSpeechMs: number; maxSpeechMs: number }
-const DEFAULTS: VadOptions = { silenceMs: 700, prerollMs: 300, minSpeechMs: 240, maxSpeechMs: 25_000 };
+const DEFAULTS: VadOptions = { silenceMs: 700, prerollMs: 500, minSpeechMs: 240, maxSpeechMs: 25_000 };
 
 export class Vad {
   private o: VadOptions;

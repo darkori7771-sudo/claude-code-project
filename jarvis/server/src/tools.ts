@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { Computer, FOLDERS } from "./computer.ts";
 import type { Config } from "./config.ts";
 import type { Db } from "./db.ts";
 import { now } from "./db.ts";
@@ -15,7 +16,7 @@ export interface ToolContext {
   /** Resolves true only if the owner approved. */
   confirm(req: ConfirmRequest): Promise<boolean>;
 }
-export interface Services { db: Db; vault: Vault; config: Config; settings: SettingsStore; memory: MemoryStore }
+export interface Services { db: Db; vault: Vault; config: Config; settings: SettingsStore; memory: MemoryStore; computer: Computer }
 
 export class Declined extends Error {
   constructor() { super("The owner did not approve this action. It was NOT performed."); }
@@ -206,6 +207,37 @@ export const TOOLS: ToolDef<any>[] = [
       if (!d) throw new Error(`no document #${i.id}`);
       return d;
     },
+  }),
+
+  // --- the owner's computer --------------------------------------------------
+  tool({
+    name: "open_website",
+    description: "Open a web page in the owner's browser on their Mac. To search inside a site, build its search address, e.g. https://www.youtube.com/results?search_query=… or https://www.google.com/search?q=…. To play a specific video, find its address with web_search first.",
+    input: z.object({ url: z.string().min(3).max(2000), summary: z.string().min(2).max(200).describe("What is being opened, in the owner's language") }),
+    async run(i, ctx, s) {
+      const { url, known } = Computer.parse(i.url);
+      if (s.computer.enabled && !known && !(await ctx.confirm({ tool: "Safari", title: i.summary, detail: url }))) throw new Declined();
+      await s.computer.openUrl(url);
+      return { opened: url };
+    },
+  }),
+  tool({
+    name: "open_app",
+    description: "Open or bring to the front an application on the owner's Mac by its English name, e.g. Telegram, WhatsApp, Safari, Notes, Calendar, Music, Photos, Finder, System Settings, CapCut.",
+    input: z.object({ name: z.string().min(1).max(60) }),
+    async run(i, _c, s) { await s.computer.openApp(i.name); return { opened: i.name }; },
+  }),
+  tool({
+    name: "open_folder",
+    description: "Open one of the owner's standard folders in Finder.",
+    input: z.object({ folder: z.enum(Object.keys(FOLDERS) as [keyof typeof FOLDERS]) }),
+    async run(i, _c, s) { await s.computer.openFolder(i.folder); return { opened: i.folder }; },
+  }),
+  tool({
+    name: "set_volume",
+    description: "Set the Mac's output volume, 0 to 100. For «louder» or «quieter» without a number choose a sensible level.",
+    input: z.object({ percent: z.number().min(0).max(100) }),
+    async run(i, _c, s) { await s.computer.volume(i.percent); return { volume: i.percent }; },
   }),
 
   // --- outside world ------------------------------------------------------

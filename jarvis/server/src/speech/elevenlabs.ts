@@ -11,6 +11,12 @@ export const STT_LIVE = "scribe_v3_live";
 export const STT_BATCH = "scribe_v3";
 /** "George": the clearest Tajik of the male voices measured (README). Used when the owner has not chosen one. */
 const PREFERRED_VOICE = "JBFqnCBsd6RMkjVDRZzb";
+/**
+ * Hints for the recogniser. On 44 short clips of human Tajik speech they raised correct words from 73% to 78% and cut
+ * transcripts in Persian or Latin script from 11 to 1; ten of ten spoken commands became exact (README).
+ */
+const KEYTERMS = ["Ҷарвис", "кушо", "Ютубро кушо", "Инстаграмро кушо", "Телеграмро кушо", "Гуглро кушо", "Ютуб", "Инстаграм", "Телеграм", "Ватсап", "ёбед", "нишон деҳ", "ёдовар шав", "бас кун", "тасдиқ мекунам",
+  "хабарҳо", "обу ҳаво", "пагоҳ", "имрӯз", "соат чанд", "нақша", "фирист", "навис", "гӯй", "хомӯш кун", "баланд кун", "паст кун"];
 const TTS_RATE = 24000;
 
 export interface Voice { id: string; name: string; gender: string; description: string; preview: string | null }
@@ -100,6 +106,8 @@ export class ElevenLabs implements SpeechProvider {
     // Tajik alone: listing Russian and English made short Tajik phrases worse, and Russian speech is still recognised.
     form.set("language_code", "tg");
     form.set("tag_audio_events", "false");
+    // Measured on utterances only; long recordings are left alone.
+    if (pcm.length < RATE * 2 * 30) for (const k of KEYTERMS) form.append("keyterms", k);
     form.set("file", new Blob([new Uint8Array(wav(pcm))], { type: "audio/wav" }), "audio.wav");
     const body = (await (await this.http("/v1/speech-to-text", { method: "POST", body: form }, 300_000)).json()) as { text?: string };
     return (body.text ?? "").trim();

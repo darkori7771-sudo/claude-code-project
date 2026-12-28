@@ -46,7 +46,7 @@ export class Agent {
 
   createConversation(): string {
     const id = crypto.randomUUID();
-    const system = buildSystem(this.s.settings.get(), this.s.memory.list());
+    const system = buildSystem(this.s.settings.get(), this.s.memory.list(), this.s.computer.enabled);
     this.s.db.run("INSERT INTO conversations(id,system,tools,created_at,updated_at) VALUES(?,?,?,?,?)",
       id, system, JSON.stringify(toolDefinitions()), now(), now());
     return id;
