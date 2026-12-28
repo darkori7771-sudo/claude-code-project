@@ -12,12 +12,12 @@ const PASSWORD = "a-long-password";
 const cleanups: (() => unknown)[] = [];
 after(async () => { for (const c of cleanups.reverse()) await c(); });
 
-async function start(script: (b: any, n: number) => Reply, opts: { eleven?: boolean; noKey?: boolean } = {}) {
+async function start(script: (b: any, n: number) => Reply, opts: { eleven?: boolean; noKey?: boolean; https?: boolean } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jarvis-test-"));
   const claude = await claudeStub(script);
   const eleven = await elevenStub();
   const env = { ...(opts.noKey ? {} : { ANTHROPIC_API_KEY: "sk-test-claude" }), ...(opts.eleven ? { ELEVENLABS_API_KEY: "el-test-key" } : {}) };
-  const app = await buildApp({ host: "127.0.0.1", port: 0, dataDir: dir, webDir: "/nonexistent", publicUrl: null, masterKey: null, setupToken: "setup", speechUrl: null, elevenBase: eleven.url, anthropicBase: claude.url, youtubeBase: "http://127.0.0.1:1" }, env);
+  const app = await buildApp({ host: "127.0.0.1", port: 0, dataDir: dir, webDir: "/nonexistent", publicUrl: null, masterKey: null, setupToken: "setup", speechUrl: null, elevenBase: eleven.url, elevenWebSocket: !opts.https, anthropicBase: claude.url, youtubeBase: "http://127.0.0.1:1" }, env);
   const base = await app.server.listen({ host: "127.0.0.1", port: 0 });
   cleanups.push(async () => { await app.close(); claude.close(); eleven.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const setup = await fetch(`${base}/api/setup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "setup", password: PASSWORD }) });
@@ -254,6 +254,21 @@ describe("voice", () => {
     assert.ok(eleven.audioBytes > 0);
     assert.match(claude.requests[0].messages[0].content[0].text, /Channel: voice/);
     assert.equal(claude.requests[0].output_config.effort, "low");
+  });
+
+  test("by default speech uses the measured HTTPS models, and silence from the voice service is reported", async () => {
+    const { base, cookie, eleven } = await start(() => ({ text: "Салом, ҷаноб." }), { eleven: true, https: true });
+    eleven.batchText = "Салом";
+    const c = await Client.open(base, cookie);
+    c.send({ type: "mic_on" });
+    await c.wait((e) => e.type === "state" && e.state === "listening");
+    const b = Buffer.alloc(32000 * 3);
+    for (let i = 16000; i < 32000; i++) b.writeInt16LE(Math.round(6000 * Math.sin(i / 7)), i * 2);
+    c.ws.send(b.subarray(0, 48000)); c.ws.send(b.subarray(48000));
+    await c.wait((e) => e.type === "stt_partial" && e.text === "…");
+    assert.equal((await c.wait((e) => e.type === "stt_final")).text, "Салом");
+    assert.equal(eleven.sttQueries.length, 0, "no live recogniser");
+    assert.equal((await c.wait((e) => e.type === "error")).code, "no_audio");
   });
 
   test("the owner can interrupt; echo of JARVIS's own voice cannot", async () => {

@@ -211,6 +211,7 @@ export class Session {
     let settled!: () => void;
     const finished = new Promise<void>((r) => { settled = r; });
     let provider: ReturnType<Speech["pick"]> | null = null;
+    let heard = false;
     const speak = (raw: string): void => {
       if (t.abort.signal.aborted) return;
       opening ??= (async () => {
@@ -221,12 +222,13 @@ export class Session {
           const tts = await provider.speak(lang, {
             audio: (pcm, rate) => {
               if (t.abort.signal.aborted) return;
+              heard = true;
               if (!t.speaking) { t.speaking = true; this.state("speaking"); }
               const head = Buffer.alloc(8);
               head.writeUInt32LE(t.id, 0); head.writeUInt32LE(rate, 4);
               this.wire.binary(Buffer.concat([head, pcm]));
             },
-            done: settled,
+            done: () => { settled(); if (!heard && t.spoken && !t.abort.signal.aborted) this.fail(new UserError("no_audio", "The speech service returned no audio")); },
             error: (e) => { settled(); if (!t.abort.signal.aborted) this.fail(e); },
           });
           if (t.abort.signal.aborted) { tts.cancel(); return null; }

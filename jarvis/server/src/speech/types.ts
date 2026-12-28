@@ -20,12 +20,14 @@ export function listenBySegments(transcribe: (pcm: Buffer) => Promise<string>, o
   let closed = false;
   let chain = Promise.resolve();
   const vad = new Vad({
+    start: () => on.partial("…"),
     segment: (pcm) => {
       chain = chain.then(async () => {
         if (closed) return;
         try {
           const text = await transcribe(pcm);
-          if (text && !closed) on.final(text);
+          if (closed) return;
+          if (text) on.final(text); else on.partial("");
         } catch (e) {
           if (!closed) on.error(e as Error);
         }

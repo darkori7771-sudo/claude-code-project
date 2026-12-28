@@ -17,6 +17,7 @@ import { CATEGORIES, MemoryStore } from "./memory.ts";
 import { Push, Scheduler } from "./scheduler.ts";
 import { Session } from "./session.ts";
 import { SettingsStore } from "./settings.ts";
+import { resample, synthesize } from "./selftest.ts";
 import { Speech } from "./speech/index.ts";
 import type { Automation, Services } from "./tools.ts";
 import { SECRET_ENV, Vault, isSecretName } from "./vault.ts";
@@ -142,7 +143,10 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
       if (name === "elevenlabs") {
         const e = speech.eleven();
         if (!e) throw new UserError("no_eleven_key", "ElevenLabs API key is not configured");
-        return { ok: true, detail: `${(await e.voices()).length} voices` };
+        const said = "Салом, ман омодаам.";
+        const { pcm, rate } = await synthesize(e, said);
+        if (!pcm.length) throw new UserError("no_audio", "The speech service returned no audio");
+        return { ok: true, detail: `🔊 ${(pcm.length / 2 / rate).toFixed(1)} s, 🎤 «${await e.transcribe(resample(pcm, rate))}»` };
       }
       if (name === "local") {
         const l = speech.local();

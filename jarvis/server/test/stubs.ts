@@ -89,6 +89,7 @@ export async function elevenStub() {
     res.setHeader("content-type", "application/json");
     if (req.headers["xi-api-key"] !== "el-test-key") { res.statusCode = 401; return res.end("{}"); }
     if (req.url!.startsWith("/v2/voices")) return res.end(JSON.stringify({ voices: [{ voice_id: "f1", name: "Anna", labels: { gender: "female" } }, { voice_id: "m1", name: "Daler", labels: { gender: "male" } }] }));
+    if (req.url!.startsWith("/v1/text-to-dialogue/stream?")) return res.end(); // a voice that says nothing
     if (req.url === "/v1/speech-to-text") return res.end(JSON.stringify({ text: batchText }));
     res.statusCode = 404; res.end("{}");
   });

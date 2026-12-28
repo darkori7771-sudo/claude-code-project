@@ -190,13 +190,13 @@ export function matchWake(text: string): string | null {
 
 /** Recognisers split and merge short words at will («Бас кун» came back as «Баскун»), so spaces are ignored. */
 const glue = (s: string) => tokens(s).join("");
-const STOP = new Set(["бас", "бас кун", "бас аст", "ист", "исто", "хомуш", "хомуш шав", "кифоя", "стоп", "хватит", "замолчи", "тихо", "stop", "quiet", "enough"].map(glue));
+const STOP = new Set(["бас", "бас кун", "бас аст", "ист", "исто", "хомуш", "хомуш шав", "кифоя", "стоп", "хватит", "замолчи", "тихо", "stop", "quiet", "enough", "bas", "bas kun"].map(glue));
 export const isStopCommand = (text: string): boolean => {
   const s = matchWake(text) ?? text;
   return STOP.has(glue(s)) || FA_STOP.test(bare(s));
 };
 
-const YES = new Set(["ха", "бале", "оре", "майли", "хуб", "розиам", "тасдик", "тасдик мекунам", "ичро кун", "ха ичро кун", "бале ичро кун", "ха тасдик", "бале тасдик мекунам", "ха майли", "равон кун", "да", "давай", "подтверждаю", "да подтверждаю", "yes", "confirm", "go ahead"].map(glue));
+const YES = new Set(["ха", "бале", "оре", "майли", "хуб", "розиам", "тасдик", "тасдик мекунам", "ичро кун", "ха ичро кун", "бале ичро кун", "ха тасдик", "бале тасдик мекунам", "ха майли", "равон кун", "да", "давай", "подтверждаю", "да подтверждаю", "yes", "confirm", "go ahead", "bale", "ha"].map(glue));
 const NO = new Set(["не", "на", "лозим не", "не лозим не", "бекор кун", "не бекор кун", "накун", "не накун", "нет", "отмена", "не надо", "no", "cancel"].map(glue));
 
 /** Only a whole-utterance yes counts as approval; anything else is not consent. */

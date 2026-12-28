@@ -5,6 +5,10 @@ type Handler = (m: any) => void;
 export class Live {
   private ws: WebSocket | null = null;
   private ctx: AudioContext | null = null;
+  /** The microphone has its own context: in Safari, capture can suspend the one that plays sound. */
+  private micCtx: AudioContext | null = null;
+  private queue: { buf: AudioBuffer; src: AudioBufferSourceNode }[] = [];
+  private watchdog = 0;
   private stream: MediaStream | null = null;
   private node: AudioWorkletNode | null = null;
   private micAnalyser: AnalyserNode | null = null;
@@ -74,11 +78,13 @@ export class Live {
 
   async micOn(standby: boolean): Promise<void> {
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error("insecure"), { code: "mic_insecure" });
-    const ctx = this.unlock();
+    this.unlock();
     if (!this.stream) {
       try {
         this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       } catch { throw Object.assign(new Error("denied"), { code: "mic_denied" }); }
+      const ctx = (this.micCtx = new AudioContext());
+      if (ctx.state !== "running") await ctx.resume();
       await ctx.audioWorklet.addModule("/capture.js");
       const src = ctx.createMediaStreamSource(this.stream);
       this.micAnalyser = ctx.createAnalyser();
@@ -89,6 +95,7 @@ export class Live {
       src.connect(this.node);
       this.stream.getAudioTracks()[0]!.onended = () => void this.micOff();
     }
+    this.unlock(); // Safari may have interrupted playback while asking for the microphone
     this.micActive = true;
     this.standby = standby;
     this.send({ type: "mic_on", standby });
@@ -104,6 +111,8 @@ export class Live {
     this.stream?.getTracks().forEach((x) => { x.onended = null; x.stop(); });
     this.stream = null;
     this.micAnalyser = null;
+    void this.micCtx?.close().catch(() => {});
+    this.micCtx = null;
     void this.wakeLock?.release().catch(() => {});
     this.wakeLock = null;
     this.on({ type: "mic", active: false });
@@ -117,6 +126,32 @@ export class Live {
     const buf = ctx.createBuffer(1, pcm.length, rate);
     const ch = buf.getChannelData(0);
     for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i]! / 32768;
+    this.schedule(buf);
+    this.setPlaying(true);
+    if (!this.watchdog) this.watch(ctx.currentTime, false);
+  }
+
+  /** If the audio clock stands still, playback is dead however healthy it looks: rebuild it once, then say so. */
+  private watch(from: number, rebuilt: boolean): void {
+    this.watchdog = window.setTimeout(() => {
+      this.watchdog = 0;
+      if (!this.sources.size || (this.ctx && this.ctx.state === "running" && this.ctx.currentTime > from)) return;
+      if (rebuilt) { this.stopPlayback(); this.on({ type: "error", code: "sound_blocked", message: "The browser blocked sound" }); return; }
+      const waiting = this.queue.map((q) => q.buf);
+      for (const s of this.sources) s.onended = null;
+      this.sources.clear();
+      this.queue = [];
+      void this.ctx?.close().catch(() => {});
+      this.ctx = null;
+      this.playAt = 0;
+      const ctx = this.unlock();
+      for (const b of waiting) this.schedule(b);
+      this.watch(ctx.currentTime, true);
+    }, 900);
+  }
+
+  private schedule(buf: AudioBuffer): void {
+    const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(this.outAnalyser!);
@@ -124,12 +159,13 @@ export class Live {
     src.start(this.playAt);
     this.playAt += buf.duration;
     this.sources.add(src);
+    this.queue.push({ buf, src });
     src.onended = () => {
       this.sources.delete(src);
+      this.queue = this.queue.filter((q) => q.src !== src);
       // A short grace period: the next sentence may still be on its way.
       if (!this.sources.size) setTimeout(() => { if (!this.sources.size) this.setPlaying(false); }, 250);
     };
-    this.setPlaying(true);
   }
 
   private setPlaying(v: boolean): void {
@@ -142,6 +178,9 @@ export class Live {
   stopPlayback(): void {
     for (const s of this.sources) { s.onended = null; try { s.stop(); } catch { /* not started */ } }
     this.sources.clear();
+    this.queue = [];
+    clearTimeout(this.watchdog);
+    this.watchdog = 0;
     this.playAt = 0;
     this.setPlaying(false);
   }

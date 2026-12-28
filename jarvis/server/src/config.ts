@@ -27,6 +27,8 @@ export interface Config {
   setupToken: string | null;
   speechUrl: string | null;
   elevenBase: string;
+  /** Streaming over WebSocket. Off by default: the live recogniser wrote short Tajik phrases as Russian in real use. */
+  elevenWebSocket: boolean;
   anthropicBase: string | undefined;
   youtubeBase: string;
 }
@@ -43,6 +45,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     setupToken: env.JARVIS_SETUP_TOKEN || null,
     speechUrl: env.JARVIS_SPEECH_URL?.replace(/\/$/, "") || null,
     elevenBase: (env.JARVIS_ELEVEN_BASE ?? "https://api.elevenlabs.io").replace(/\/$/, ""),
+    elevenWebSocket: env.JARVIS_ELEVEN_WEBSOCKET === "1",
     anthropicBase: env.JARVIS_ANTHROPIC_BASE || undefined,
     youtubeBase: (env.JARVIS_YOUTUBE_BASE ?? "https://www.googleapis.com/youtube/v3").replace(/\/$/, ""),
   };

@@ -23,7 +23,7 @@ test("when WebSockets are blocked, speech switches to HTTPS and loses nothing", 
   });
   server.on("upgrade", (_q, sock) => sock.end("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"));
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const e = new ElevenLabs("k", `http://127.0.0.1:${(server.address() as AddressInfo).port}`, { voiceId: "m1", stability: 0.5 });
+  const e = new ElevenLabs("k", `http://127.0.0.1:${(server.address() as AddressInfo).port}`, { voiceId: "m1", stability: 0.5, webSocket: true });
 
   assert.equal(transport(), "websocket");
   const sizes: number[] = [];

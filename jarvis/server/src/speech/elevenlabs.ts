@@ -47,7 +47,7 @@ export class ElevenLabs implements SpeechProvider {
   readonly id = "elevenlabs";
   readonly supportsTags = true;
 
-  constructor(private key: string, private base: string, private opts: { voiceId: string; stability: number }) {}
+  constructor(private key: string, private base: string, private opts: { voiceId: string; stability: number; webSocket: boolean }) {}
 
   private async http(path: string, init: RequestInit = {}, ms = 60_000): Promise<Response> {
     let res!: Response;
@@ -65,6 +65,8 @@ export class ElevenLabs implements SpeechProvider {
     }
     if (!res.ok) {
       const body = (await res.text()).slice(0, 400);
+      if (/missing_permissions/.test(body)) throw new UserError("eleven_permission", `ElevenLabs: ${/missing the permission (\w+)/.exec(body)?.[1] ?? "permission missing"}`);
+      if (/quota|credits/i.test(body)) throw new UserError("eleven_quota", `ElevenLabs: ${body}`);
       throw new UserError(res.status === 401 ? "bad_eleven_key" : "eleven_error", `ElevenLabs HTTP ${res.status}: ${body}`);
     }
     return res;
@@ -95,8 +97,8 @@ export class ElevenLabs implements SpeechProvider {
   async transcribe(pcm: Buffer): Promise<string> {
     const form = new FormData();
     form.set("model_id", STT_BATCH);
+    // Tajik alone: listing Russian and English made short Tajik phrases worse, and Russian speech is still recognised.
     form.set("language_code", "tg");
-    for (const l of ["ru", "en"]) form.append("secondary_language_codes", l);
     form.set("tag_audio_events", "false");
     form.set("file", new Blob([new Uint8Array(wav(pcm))], { type: "audio/wav" }), "audio.wav");
     const body = (await (await this.http("/v1/speech-to-text", { method: "POST", body: form }, 300_000)).json()) as { text?: string };
@@ -104,13 +106,12 @@ export class ElevenLabs implements SpeechProvider {
   }
 
   listen(on: SttEvents): SttStream {
-    if (webSocketsBlocked) return listenBySegments((pcm) => this.transcribe(pcm), on);
+    if (!this.opts.webSocket || webSocketsBlocked) return listenBySegments((pcm) => this.transcribe(pcm), on);
     let fallback: SttStream | null = null;
     const q = new URLSearchParams({
       model_id: STT_LIVE, audio_format: "pcm_16000", language_code: "tg",
       commit_strategy: "turn_prediction", end_of_turn_threshold: "0.85", end_of_turn_silence_ms: "600", vad_silence_threshold_secs: "1.5",
     });
-    for (const l of ["ru", "en"]) q.append("secondary_languages", l);
     const ws = this.ws("/v1/speech-to-text/realtime", q);
     let ready = false, closed = false, failed = false;
     let queue: Buffer[] = [];
@@ -157,7 +158,7 @@ export class ElevenLabs implements SpeechProvider {
 
   async speak(lang: Lang, on: TtsEvents): Promise<TtsStream> {
     const voice = await this.resolveVoice();
-    if (webSocketsBlocked) return this.speakHttp(voice, lang, on);
+    if (!this.opts.webSocket || webSocketsBlocked) return this.speakHttp(voice, lang, on);
     let fallback: TtsStream | null = null;
     const said: string[] = [];
     let ended = false;

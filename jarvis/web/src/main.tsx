@@ -85,13 +85,13 @@ function App() {
       case "state": setState(m.state); break;
       case "online": setOnline(m.online); if (!m.online) { setState("idle"); setAsk(null); } break;
       case "mic": setMic(m.active); if (!m.active) setHeard(""); break;
-      case "playing": setPlaying(m.active); break;
+      case "playing": setPlaying(m.active); if (m.active) setError(null); break;
       case "conversation": setConv(m.id); break;
       case "stt_partial": setHeard(m.text); break;
       case "stt_final": setHeard(""); break;
       case "wake": navigator.vibrate?.(40); break;
       case "turn_start":
-        setError(null); setView("chat");
+        setView("chat");
         setMsgs((l) => [...l.map((x) => ({ ...x, live: false })), ...(m.channel === "voice" ? [{ key: key(), role: "user" as const, text: m.text }] : []), { key: key(), role: "assistant", text: "", live: true }]);
         break;
       case "user_text": setMsgs((l) => l.map((x) => (x.role === "user" && x.text === m.from ? { ...x, text: m.text } : x))); break;
@@ -137,6 +137,7 @@ function App() {
     const x = text.trim();
     if ((!x && !files.length) || uploading) return;
     live.current.unlock();
+    setError(null);
     if (!live.current.send({ type: "text", text: x, attachments: files.map((f) => f.id), speak: aloud })) return setError({ code: "", text: t("offline") });
     setMsgs((l) => [...l, { key: key(), role: "user", text: x, attachments: files }]);
     setText(""); setFiles([]);
