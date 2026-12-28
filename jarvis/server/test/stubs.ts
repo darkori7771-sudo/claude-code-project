@@ -83,9 +83,11 @@ export async function claudeStub(script: (body: any, n: number) => Reply) {
 /** Message shapes follow the AsyncAPI specs on elevenlabs.io/docs (realtime STT, text-to-dialogue WebSocket). */
 export async function elevenStub() {
   const said: string[] = [], ttsQueries: URLSearchParams[] = [], sttQueries: URLSearchParams[] = [];
-  let sttSocket: any = null, batchText = "", audioBytes = 0;
+  let sttSocket: any = null, batchText = "", lastUpload = "", audioBytes = 0;
   const server = http.createServer(async (req, res) => {
-    for await (const _ of req) { /* drain */ }
+    const parts: Buffer[] = [];
+    for await (const c of req) parts.push(c as Buffer);
+    if (req.url === "/v1/speech-to-text") lastUpload = Buffer.concat(parts).toString("utf8");
     res.setHeader("content-type", "application/json");
     if (req.headers["xi-api-key"] !== "el-test-key") { res.statusCode = 401; return res.end("{}"); }
     if (req.url!.startsWith("/v2/voices")) return res.end(JSON.stringify({ voices: [{ voice_id: "f1", name: "Anna", labels: { gender: "female" } }, { voice_id: "m1", name: "Daler", labels: { gender: "male" } }] }));
@@ -122,6 +124,7 @@ export async function elevenStub() {
   return {
     url: await listen(server), said, ttsQueries, sttQueries,
     get audioBytes() { return audioBytes; },
+    get lastUpload() { return lastUpload; },
     set batchText(t: string) { batchText = t; },
     partial: (text: string) => sttSocket.send(JSON.stringify({ message_type: "partial_transcript", text, turn_probability: 0.1 })),
     commit: (text: string) => sttSocket.send(JSON.stringify({ message_type: "committed_transcript", text })),

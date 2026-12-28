@@ -117,7 +117,7 @@ export class Session {
     if (this.wakeBusy) return;
     this.wakeBusy = true;
     try {
-      const text = await this.speech.transcribe(pcm);
+      const text = this.s.dictionary.apply(await this.speech.transcribe(pcm));
       if (!this.mic || !this.wakeVad) return;
       const command = matchWake(text);
       if (command === null) return;
@@ -157,7 +157,8 @@ export class Session {
     if (this.s.settings.get().bargeIn && this.audible && (wordCount(text) >= 2 || isStopCommand(text) || matchWake(text) !== null)) this.interrupt(true);
   }
 
-  private async onFinal(text: string): Promise<void> {
+  private async onFinal(raw: string): Promise<void> {
+    const text = this.s.dictionary.apply(raw);
     if (this.echo(text)) { this.wire.json({ type: "stt_partial", text: "" }); return; }
     if (this.audible && !this.s.settings.get().bargeIn && !isStopCommand(text)) return;
     this.extendActive();

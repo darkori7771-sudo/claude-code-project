@@ -32,12 +32,17 @@ function Gate({ initialized, onIn }: { initialized: boolean; onIn(): void }) {
   );
 }
 
-function Message({ m }: { m: Msg }) {
+function Message({ m, onFix }: { m: Msg; onFix(heard: string, meant: string): void }) {
+  const [edit, setEdit] = useState(false);
   return (
     <div className={`msg ${m.role}`}>
       {!!m.attachments?.length && <div className="atts">{m.attachments.map((a) => a.kind === "image" ? <img key={a.id} src={`/api/files/${a.id}`} alt={a.name} loading="lazy" /> : <span key={a.id} className="chip"><Icon name="clip" size={14} /> {a.name}</span>)}</div>}
       {!!m.tools?.length && <div className="tools">{m.tools.map((x, i) => <span key={i} className={`chip ${x.state}`}>{toolText(x.name)}</span>)}</div>}
       {m.text && (m.role === "user" ? <p>{m.text}</p> : <Markdown text={m.text} />)}
+      {m.role === "user" && m.channel === "voice" && !edit && <button className="quiet fix" onClick={() => setEdit(true)}>{t("fix")}</button>}
+      {edit && <form className="fixing" onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get("meant")).trim(); if (v.length > 1) { setEdit(false); onFix(m.text, v); } }}>
+        <label className="field"><span>{t("fixHint")}</span><input name="meant" defaultValue={m.text} maxLength={300} autoFocus onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === "Escape") setEdit(false); }} /></label>
+        <div className="bar"><button className="primary">{t("fixSave")}</button><button type="button" className="quiet" onClick={() => setEdit(false)}>{t("cancel")}</button></div></form>}
       {m.interrupted && <small className="cut">{t("interrupted")}</small>}
       {!!m.sources?.length && <details className="sources"><summary>{t("sources")} ({m.sources.length})</summary><ul>{m.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a> <small>{new URL(s.url).hostname}</small></li>)}</ul></details>}
     </div>
@@ -85,6 +90,7 @@ function App() {
       case "state": setState(m.state); break;
       case "online": setOnline(m.online); if (!m.online) { setState("idle"); setAsk(null); } break;
       case "mic": setMic(m.active); if (!m.active) setHeard(""); break;
+      case "mic_muted": setError((e) => (m.muted ? { code: "mic_muted", text: errText("mic_muted", "") } : e?.code === "mic_muted" ? null : e)); break;
       case "playing": setPlaying(m.active); if (m.active) setError(null); break;
       case "conversation": setConv(m.id); break;
       case "stt_partial": setHeard(m.text); break;
@@ -92,7 +98,7 @@ function App() {
       case "wake": navigator.vibrate?.(40); break;
       case "turn_start":
         setView("chat");
-        setMsgs((l) => [...l.map((x) => ({ ...x, live: false })), ...(m.channel === "voice" ? [{ key: key(), role: "user" as const, text: m.text }] : []), { key: key(), role: "assistant", text: "", live: true }]);
+        setMsgs((l) => [...l.map((x) => ({ ...x, live: false })), ...(m.channel === "voice" ? [{ key: key(), role: "user" as const, text: m.text, channel: "voice" as const }] : []), { key: key(), role: "assistant", text: "", live: true }]);
         break;
       case "user_text": setMsgs((l) => l.map((x) => (x.role === "user" && x.text === m.from ? { ...x, text: m.text } : x))); break;
       case "delta": patch((x) => ({ ...x, text: x.text + m.text })); break;
@@ -142,6 +148,12 @@ function App() {
     setMsgs((l) => [...l, { key: key(), role: "user", text: x, attachments: files }]);
     setText(""); setFiles([]);
   };
+  const fix = async (heard: string, meant: string) => {
+    live.current.unlock();
+    try { await api("POST", "/api/corrections", { heard, meant }); } catch (e) { return setError({ code: "", text: say(e) }); }
+    setMsgs((l) => [...l, { key: key(), role: "user", text: meant }]);
+    live.current.send({ type: "text", text: meant, speak: true });
+  };
   const attach = async (list: FileList | File[]) => {
     for (const f of [...list].slice(0, 10)) {
       setUploading((n) => n + 1);
@@ -172,7 +184,7 @@ function App() {
             <div className="readout"><strong role="status" className={shown}>{label}</strong>{!talking && <span>{busy ? t("tapToStop") : mic ? heard : t("tapToTalk")}</span>}</div>
             {talking && <button className="quiet new" onClick={() => void open(null)}><Icon name="plus" size={18} /> {t("newChat")}</button>}
           </div>
-          {talking && <div className="feed" ref={feed}>{msgs.map((m) => <Message key={m.key} m={m} />)}{heard && <div className="msg user hearing"><p>{heard}</p></div>}</div>}
+          {talking && <div className="feed" ref={feed}>{msgs.map((m) => <Message key={m.key} m={m} onFix={fix} />)}{heard && <div className="msg user hearing"><p>{heard}</p></div>}</div>}
           <div className="dock">
             {due.map((r) => <div key={r.id} className="notice remind" role="alert"><Icon name="bell" /><span><b>{r.text}</b><small>{r.missed ? `${t("missed")}: ` : ""}{formatDate(r.due_at, true)}</small></span><button className="quiet" onClick={() => setDue((l) => l.filter((x) => x.id !== r.id))}><Icon name="check" /><span className="sr">{t("close")}</span></button></div>)}
             {ask && <div className="notice ask" role="alertdialog" aria-label={t("needsApproval")}><span><small>{t("needsApproval")} · {ask.tool}</small><b>{ask.title}</b><details><summary>{t("details")}</summary><pre>{ask.detail}</pre></details></span>

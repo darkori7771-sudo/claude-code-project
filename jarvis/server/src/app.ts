@@ -13,6 +13,7 @@ import { Auth } from "./auth.ts";
 import { Computer } from "./computer.ts";
 import type { Config } from "./config.ts";
 import { Db, now } from "./db.ts";
+import { Dictionary } from "./dictionary.ts";
 import { AttachmentStore } from "./files.ts";
 import { CATEGORIES, MemoryStore } from "./memory.ts";
 import { Push, Scheduler } from "./scheduler.ts";
@@ -41,7 +42,7 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
   const vault = new Vault(db, config.dataDir, config.masterKey, env);
   const settings = new SettingsStore(db);
   const memory = new MemoryStore(db);
-  const services: Services = { db, vault, config, settings, memory, computer: new Computer(config.computerControl) };
+  const services: Services = { db, vault, config, settings, memory, computer: new Computer(config.computerControl), dictionary: new Dictionary(db) };
   const speech = new Speech(services);
   const files = new AttachmentStore(db, config.dataDir, speech.transcribe);
   const agent = new Agent(services, files);
@@ -217,6 +218,13 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
   app.patch("/api/memories/:id", async (req) => ({ ok: memory.update(Id.parse(req.params).id, z.object({ content: z.string().trim().min(3).max(500) }).parse(req.body).content) }));
   app.delete("/api/memories/:id", async (req) => ({ ok: memory.remove(Id.parse(req.params).id) }));
   app.delete("/api/memories", async () => ({ deleted: memory.clear() }));
+
+  app.get("/api/corrections", async () => services.dictionary.list());
+  app.post("/api/corrections", async (req) => {
+    const b = z.object({ heard: z.string().max(300).default(""), meant: z.string().trim().min(2).max(300) }).parse(req.body);
+    return services.dictionary.add(b.heard, b.meant);
+  });
+  app.delete("/api/corrections/:id", async (req) => { services.dictionary.remove(Id.parse(req.params).id); return { ok: true }; });
 
   app.get("/api/plan", async () => ({
     tasks: db.all("SELECT * FROM tasks WHERE status='open' OR updated_at > ? ORDER BY day IS NULL, day, time IS NULL, time", new Date(Date.now() - 86400_000).toISOString()),

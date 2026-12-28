@@ -52,6 +52,8 @@ const MIGRATIONS: string[] = [
     outcome TEXT NOT NULL, detail TEXT, created_at TEXT NOT NULL
   );
   `,
+  `CREATE TABLE corrections (id INTEGER PRIMARY KEY AUTOINCREMENT, heard TEXT NOT NULL, heard_key TEXT NOT NULL, meant TEXT NOT NULL, created_at TEXT NOT NULL);
+   CREATE INDEX corrections_key ON corrections(heard_key);`,
 ];
 
 export type Row = Record<string, any>;

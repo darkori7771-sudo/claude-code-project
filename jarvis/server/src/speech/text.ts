@@ -189,7 +189,7 @@ export function matchWake(text: string): string | null {
 }
 
 /** Recognisers split and merge short words at will («Бас кун» came back as «Баскун»), so spaces are ignored. */
-const glue = (s: string) => tokens(s).join("");
+export const glue = (s: string) => tokens(s).join("");
 const STOP = new Set(["бас", "бас кун", "бас аст", "ист", "исто", "хомуш", "хомуш шав", "кифоя", "стоп", "хватит", "замолчи", "тихо", "stop", "quiet", "enough", "bas", "bas kun"].map(glue));
 export const isStopCommand = (text: string): boolean => {
   const s = matchWake(text) ?? text;

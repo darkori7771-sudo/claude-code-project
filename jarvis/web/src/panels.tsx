@@ -92,8 +92,19 @@ export function Memory({ version }: { version: number }) {
         <div className="group" key={c}><h2>{t(c)}</h2><ul className="rows">{list.map((m) => (
           <li key={m.id}><input className="row-main edit" defaultValue={m.content} aria-label={t(c)} onBlur={(e) => { const v = e.target.value.trim(); if (v !== m.content) void (v.length >= 3 ? api("PATCH", `/api/memories/${m.id}`, { content: v }).then(reload) : reload()); }} />
             <DeleteButton onDelete={() => void api("DELETE", `/api/memories/${m.id}`).then(reload)} /></li>))}</ul></div>) : null; })}
+      <Words />
       {!!data?.length && <DeleteButton label={t("clearMemory")} onDelete={() => void api("DELETE", "/api/memories").then(reload)} />}
     </Page>
+  );
+}
+
+function Words() {
+  const { data, reload } = useLoad(() => api<{ id: number; heard: string; meant: string }[]>("GET", "/api/corrections"));
+  const [text, setText] = useState("");
+  return (
+    <div className="group"><h2>{t("dictionary")}</h2><p className="lead">{t("dictionaryHint")}</p>
+      <form className="inline" onSubmit={(e) => { e.preventDefault(); void api("POST", "/api/corrections", { meant: text }).then(() => { setText(""); reload(); }); }}><input value={text} aria-label={t("dictionary")} onChange={(e) => setText(e.target.value)} required minLength={2} maxLength={300} /><button>{t("add")}</button></form>
+      <ul className="rows">{data?.map((c) => <li key={c.id}><div className="row-main"><b>{c.meant}</b>{c.heard && <small>{c.heard}</small>}</div><DeleteButton onDelete={() => void api("DELETE", `/api/corrections/${c.id}`).then(reload)} /></li>)}</ul></div>
   );
 }
 

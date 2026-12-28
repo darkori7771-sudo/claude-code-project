@@ -93,7 +93,10 @@ export class Live {
       this.node.port.onmessage = (e) => { if (this.micActive && this.ws?.readyState === WebSocket.OPEN && this.ws.bufferedAmount < 500_000) this.ws.send(e.data); };
       src.connect(this.micAnalyser);
       src.connect(this.node);
-      this.stream.getAudioTracks()[0]!.onended = () => void this.micOff();
+      const track = this.stream.getAudioTracks()[0]!;
+      track.onended = () => void this.micOff();
+      track.onmute = () => this.on({ type: "mic_muted", muted: true });
+      track.onunmute = () => this.on({ type: "mic_muted", muted: false });
     }
     this.unlock(); // Safari may have interrupted playback while asking for the microphone
     this.micActive = true;
@@ -108,7 +111,7 @@ export class Live {
     this.micActive = false;
     this.node?.disconnect();
     this.node = null;
-    this.stream?.getTracks().forEach((x) => { x.onended = null; x.stop(); });
+    this.stream?.getTracks().forEach((x) => { x.onended = x.onmute = x.onunmute = null; x.stop(); });
     this.stream = null;
     this.micAnalyser = null;
     void this.micCtx?.close().catch(() => {});

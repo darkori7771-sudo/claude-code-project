@@ -19,6 +19,7 @@ export interface TtsStream { say(sentence: string): void; end(): void; cancel():
 export function listenBySegments(transcribe: (pcm: Buffer) => Promise<string>, on: SttEvents): SttStream {
   let closed = false;
   let chain = Promise.resolve();
+  // 0.9 s: people pause mid-sentence in ordinary speech, and a cut phrase is recognised much worse.
   const vad = new Vad({
     start: () => on.partial("…"),
     segment: (pcm) => {
@@ -33,6 +34,6 @@ export function listenBySegments(transcribe: (pcm: Buffer) => Promise<string>, o
         }
       });
     },
-  });
+  }, { silenceMs: 900 });
   return { push: (pcm) => vad.push(pcm), close: () => { closed = true; } };
 }

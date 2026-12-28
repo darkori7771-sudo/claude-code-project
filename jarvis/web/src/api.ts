@@ -20,7 +20,7 @@ export interface Settings {
   humor: string; wakeWord: boolean; bargeIn: boolean; autoMemory: boolean;
 }
 export interface Attachment { id: string; name: string; kind: string }
-export interface Msg { key: string; role: "user" | "assistant"; text: string; attachments?: Attachment[]; sources?: { url: string; title: string }[]; tools?: { name: string; state: string }[]; interrupted?: boolean; live?: boolean }
+export interface Msg { key: string; role: "user" | "assistant"; text: string; attachments?: Attachment[]; sources?: { url: string; title: string }[]; tools?: { name: string; state: string }[]; interrupted?: boolean; live?: boolean; channel?: "voice" | "text" }
 export interface KeyInfo { configured: boolean; source: "env" | "vault" | null; hint: string | null }
 export interface ServicesInfo {
   keys: Record<"anthropic" | "elevenlabs" | "youtube", KeyInfo>; localSpeech: { configured: boolean };

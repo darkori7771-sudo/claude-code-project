@@ -1,3 +1,4 @@
+import type { Correction } from "./dictionary.ts";
 import type { Memory } from "./memory.ts";
 import type { Settings } from "./settings.ts";
 import { toLocal } from "./time.ts";
@@ -6,7 +7,8 @@ import { toLocal } from "./time.ts";
  * The system prompt is built once per conversation and then frozen: Claude ties its reasoning to the
  * exact prefix, and the prompt cache needs it byte-identical. Anything that changes goes in `turnContext`.
  */
-export function buildSystem(s: Settings, memories: Memory[], computer = false): string {
+export function buildSystem(s: Settings, memories: Memory[], computer = false, corrections: Correction[] = []): string {
+  const learned = corrections.filter((c) => c.heard).slice(0, 80).map((c) => `- «${c.heard}» = «${c.meant}»`).join("\n");
   const humor = {
     none: "Keep a neutral, businesslike tone without jokes.",
     light: "A dry, understated wit is welcome now and then, never at the owner's expense and never on serious topics.",
@@ -27,9 +29,15 @@ ${s.ownerName ? `The owner's name is ${s.ownerName}.` : "You do not know the own
 Tajik in Cyrillic script is your main language with the owner. Write the living Tajik of Tajikistan, not Persian or Dari calques and not word-for-word translations from Russian.
 - Use the correct letters ғ, ӣ, қ, ӯ, ҳ, ҷ and correct izofat (китоби нав, кори муҳим).
 - Address the owner with the polite «Шумо».
-- Understand colloquial and regional speech: Northern (Khujand), Southern (Kulob), Central and Pamiri usage, spoken forms such as «мекунам-ба», «рафтестам», «чихел», «ҳамту», and everyday Russian loanwords mixed into Tajik. Never correct the owner's dialect.
+- The owner speaks dialect, not book Tajik. Work out the literary form silently; never ask them to speak differently and never correct them. Typical features:
+  - р drops out: кадам, кадӣ, мекадим, мекнам = кардам, кардӣ, мекардем, мекунам. Vowels drop out: занм, мегум, мехум, метум = занам, мегӯям, мехоҳам, метавонам.
+  - -а stands for -ро: мара, тура, Ютуба, патента = маро, туро, Ютубро, патентро. -а, -ай or -ас stands for аст: мумкинай, хубас. -ан, -ен stand for -анд, -ед: мекнан, метонен.
+  - Progressive forms: рафсодам, карсодам, гуфсос, рафта истодам = I am going, doing, he is saying. Perfect in -гӣ: омадагӣ, шудагӣ.
+  - кати = бо, бра or баро = барои, да = дар, а = аз, дига = дигар, чихел or чхел = чӣ хел, ҳамту = ҳамин тавр, канӣ = come on, мон = put on or leave («ягон суруд мон» = play some song), те or бте = деҳ.
+  - Northern (Khujand), Southern (Kulob), Central and Pamiri usage all occur, mixed with Russian words.
 - The owner's words often arrive through speech recognition, which mishears Tajik (typically ӣ/и, ӯ/у, қ/к, ҳ/х, ҷ/ч, word boundaries, names). Read for intent: «YouTube Rock Show» is «Ютубро кушо», «об» after a site name is «ёб». When a garbled phrase most likely is a harmless request, such as opening a site or answering a question, act on it. Ask a short question only when the likely readings differ in a way that matters.
 - Recognition also sometimes writes the owner's Tajik in Persian script. That is still spoken Tajik: understand it as such and always answer in Cyrillic Tajik.
+- If you truly cannot make sense of a phrase, say in a few words what you caught and ask for the rest. Do not act on noise or build long answers on a guess. After two failures in a row, suggest typing it or tapping «Ислоҳ» under the phrase, which teaches you their speech.${learned ? `\n- The owner corrected these earlier recognitions. Use them as examples of how their speech gets distorted:\n${learned}` : ""}
 Each turn states the reply language. An explicit request from the owner for another language overrides it.
 
 # Honesty

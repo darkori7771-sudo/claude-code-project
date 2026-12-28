@@ -16,7 +16,10 @@ const PREFERRED_VOICE = "JBFqnCBsd6RMkjVDRZzb";
  * transcripts in Persian or Latin script from 11 to 1; ten of ten spoken commands became exact (README).
  */
 const KEYTERMS = ["Ҷарвис", "кушо", "Ютубро кушо", "Инстаграмро кушо", "Телеграмро кушо", "Гуглро кушо", "Ютуб", "Инстаграм", "Телеграм", "Ватсап", "ёбед", "нишон деҳ", "ёдовар шав", "бас кун", "тасдиқ мекунам",
-  "хабарҳо", "обу ҳаво", "пагоҳ", "имрӯз", "соат чанд", "нақша", "фирист", "навис", "гӯй", "хомӯш кун", "баланд кун", "паст кун"];
+  "хабарҳо", "обу ҳаво", "пагоҳ", "имрӯз", "соат чанд", "нақша", "фирист", "навис", "гӯй", "хомӯш кун", "баланд кун", "паст кун",
+  // Everyday spoken forms. Measured to do no harm to literary speech.
+  "ягон суруд мон", "Ютуба кушо", "чӣ кадӣ", "кадам", "мекнам", "мегум", "мехум", "метонем", "мара", "тура", "чихел", "ҳамту", "ҳамин хел", "кати", "барои ман", "дига", "канӣ", "рафсодам", "карсодам", "шудагӣ", "омадагӣ", "рафтагӣ",
+  "ҳеҷ чӣ", "нағз", "майлаш", "чӣ гап", "равон кун", "занг зан", "намефаҳмам", "ҳозир", "патент", "Госуслуги", "муҳоҷир"];
 const TTS_RATE = 24000;
 
 export interface Voice { id: string; name: string; gender: string; description: string; preview: string | null }
@@ -53,7 +56,7 @@ export class ElevenLabs implements SpeechProvider {
   readonly id = "elevenlabs";
   readonly supportsTags = true;
 
-  constructor(private key: string, private base: string, private opts: { voiceId: string; stability: number; webSocket: boolean }) {}
+  constructor(private key: string, private base: string, private opts: { voiceId: string; stability: number; webSocket: boolean; terms?: string[] }) {}
 
   private async http(path: string, init: RequestInit = {}, ms = 60_000): Promise<Response> {
     let res!: Response;
@@ -100,6 +103,12 @@ export class ElevenLabs implements SpeechProvider {
     return (this.opts.voiceId = pick.id);
   }
 
+  /** The owner's own words come first. The API takes up to 100 short terms at this price. */
+  private keyterms(): string[] {
+    const own = (this.opts.terms ?? []).map((k) => k.replace(/[<>{}\[\]\\]/g, "").trim()).filter((k) => k.length > 1 && k.length < 50);
+    return [...new Set([...own.slice(0, 60), ...KEYTERMS])].slice(0, 100);
+  }
+
   async transcribe(pcm: Buffer): Promise<string> {
     const form = new FormData();
     form.set("model_id", STT_BATCH);
@@ -107,7 +116,7 @@ export class ElevenLabs implements SpeechProvider {
     form.set("language_code", "tg");
     form.set("tag_audio_events", "false");
     // Measured on utterances only; long recordings are left alone.
-    if (pcm.length < RATE * 2 * 30) for (const k of KEYTERMS) form.append("keyterms", k);
+    if (pcm.length < RATE * 2 * 30) for (const k of this.keyterms()) form.append("keyterms", k);
     form.set("file", new Blob([new Uint8Array(wav(pcm))], { type: "audio/wav" }), "audio.wav");
     const body = (await (await this.http("/v1/speech-to-text", { method: "POST", body: form }, 300_000)).json()) as { text?: string };
     return (body.text ?? "").trim();

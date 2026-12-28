@@ -266,6 +266,29 @@ describe("the owner's Mac", () => {
   });
 });
 
+describe("learning the owner's speech", () => {
+  test("a correction is applied to the next identical mishearing, hinted to the recogniser and shown to Claude", async () => {
+    const { base, cookie, eleven, claude, api } = await start(() => ({ text: "Хуб." }), { eleven: true, https: true });
+    assert.equal((await api("POST", "/api/corrections", { heard: "Ягон суручамон?", meant: "Ягон суруд мон" })).status, 200);
+    await api("POST", "/api/corrections", { meant: "Ёсамин Давлатова" });
+    eleven.batchText = "ягон суруча мон";
+    const c = await Client.open(base, cookie);
+    c.send({ type: "mic_on" });
+    await c.wait((e) => e.type === "state" && e.state === "listening");
+    const b = Buffer.alloc(32000 * 3);
+    for (let i = 16000; i < 32000; i++) b.writeInt16LE(Math.round(6000 * Math.sin(i / 7)), i * 2);
+    c.ws.send(b.subarray(0, 48000)); c.ws.send(b.subarray(48000));
+    assert.equal((await c.wait((e) => e.type === "stt_final")).text, "Ягон суруд мон");
+    await c.wait((e) => e.type === "turn_end");
+    assert.match(eleven.lastUpload, /Ёсамин Давлатова/);
+    assert.match(eleven.lastUpload, /Ягон суруд мон/);
+    assert.match(claude.requests[0].system[0].text, /«Ягон суручамон\?» = «Ягон суруд мон»/);
+    const [first] = (await api("GET", "/api/corrections")).body;
+    await api("DELETE", `/api/corrections/${first.id}`);
+    assert.equal((await api("GET", "/api/corrections")).body.length, 1);
+  });
+});
+
 describe("voice", () => {
   test("without a speech provider the microphone is switched off again", async () => {
     const { base, cookie } = await start(() => ({ text: "x" }));

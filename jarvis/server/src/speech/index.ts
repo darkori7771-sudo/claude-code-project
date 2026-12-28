@@ -10,7 +10,7 @@ export class Speech {
 
   eleven(): ElevenLabs | null {
     const key = this.s.vault.get("elevenlabs"), st = this.s.settings.get();
-    return key ? new ElevenLabs(key, this.s.config.elevenBase, { voiceId: st.voiceId, stability: st.voiceStability, webSocket: this.s.config.elevenWebSocket }) : null;
+    return key ? new ElevenLabs(key, this.s.config.elevenBase, { voiceId: st.voiceId, stability: st.voiceStability, webSocket: this.s.config.elevenWebSocket, terms: this.s.dictionary.terms() }) : null;
   }
   local(): LocalSpeech | null {
     return this.s.config.speechUrl ? new LocalSpeech(this.s.config.speechUrl) : null;

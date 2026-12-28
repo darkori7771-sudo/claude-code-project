@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Computer, FOLDERS } from "./computer.ts";
 import type { Config } from "./config.ts";
 import type { Db } from "./db.ts";
+import type { Dictionary } from "./dictionary.ts";
 import { now } from "./db.ts";
 import { CATEGORIES, type MemoryStore } from "./memory.ts";
 import type { SettingsStore } from "./settings.ts";
@@ -16,7 +17,7 @@ export interface ToolContext {
   /** Resolves true only if the owner approved. */
   confirm(req: ConfirmRequest): Promise<boolean>;
 }
-export interface Services { db: Db; vault: Vault; config: Config; settings: SettingsStore; memory: MemoryStore; computer: Computer }
+export interface Services { db: Db; vault: Vault; config: Config; settings: SettingsStore; memory: MemoryStore; computer: Computer; dictionary: Dictionary }
 
 export class Declined extends Error {
   constructor() { super("The owner did not approve this action. It was NOT performed."); }

@@ -10,6 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { Computer } from "./computer.ts";
 import { loadConfig } from "./config.ts";
 import { Db } from "./db.ts";
+import { Dictionary } from "./dictionary.ts";
 import { MemoryStore } from "./memory.ts";
 import { SettingsStore } from "./settings.ts";
 import { wav } from "./speech/elevenlabs.ts";
@@ -86,7 +87,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const file = path.join(config.dataDir, "jarvis.db");
   const db = new Db(fs.existsSync(file) ? file : ":memory:");
   const settings = new SettingsStore(db);
-  const s: Services = { db, config, settings, memory: new MemoryStore(db), computer: new Computer(false), vault: new Vault(db, fs.existsSync(file) ? config.dataDir : null, config.masterKey) };
+  const s: Services = { db, config, settings, memory: new MemoryStore(db), computer: new Computer(false), dictionary: new Dictionary(db), vault: new Vault(db, fs.existsSync(file) ? config.dataDir : null, config.masterKey) };
   if (arg("voice")) settings.get = ((g) => () => ({ ...g(), voiceId: arg("voice")! }))(settings.get.bind(settings));
   const speech = new Speech(s);
   const out = arg("out");
