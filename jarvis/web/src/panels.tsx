@@ -269,7 +269,7 @@ export function SettingsPanel({ live, settings, change }: { live: Live; settings
       </div></div>
       <div className="group"><h2>{t("about")}</h2><div className="stack">
         <Field label={t("ownerName")}><input {...blur("ownerName")} /></Field><Field label={t("address")}><input {...blur("address")} /></Field>
-        <Field label={t("city")}><input {...blur("city")} /></Field><Field label={t("timezone")}><input {...blur("timezone")} list="zones" /><datalist id="zones">{["Asia/Dushanbe", "Europe/Moscow", "Asia/Yekaterinburg", "Asia/Novosibirsk", "Asia/Tashkent", "Europe/Berlin", "Asia/Dubai", "America/New_York"].map((z) => <option key={z} value={z} />)}</datalist></Field>
+        <Field label={t("city")}><input {...blur("city")} /></Field><Toggle label={t("autoZone")} hint={s.autoTimezone ? s.timezone : undefined} value={s.autoTimezone} onChange={(v) => { change({ autoTimezone: v, ...(v ? { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {}) }).then(() => setNote(""), (e) => setNote(say(e))); }} />{!s.autoTimezone && <Field label={t("timezone")}><input {...blur("timezone")} list="zones" /><datalist id="zones">{["Asia/Dushanbe", "Europe/Moscow", "Asia/Yekaterinburg", "Asia/Novosibirsk", "Asia/Tashkent", "Europe/Berlin", "Asia/Dubai", "America/New_York"].map((z) => <option key={z} value={z} />)}</datalist></Field>}
       </div></div>
       <div className="group"><h2>{t("mind")}</h2><div className="stack">
         <Choice label={t("model")} value={s.model} options={[["claude-opus-5-6", "Claude Opus 5.6"], ["claude-sonnet-5-6", "Claude Sonnet 5.6"], ["claude-haiku-5-5", "Claude Haiku 5.5"]]} onChange={set("model")} />

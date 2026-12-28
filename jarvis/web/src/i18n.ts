@@ -3,7 +3,7 @@ const D = {
   chat: ["Сӯҳбат", "Беседа", "Talk"], history: ["Таърих", "История", "History"], plan: ["Нақша", "План", "Plan"],
   documents: ["Ҳуҷҷатҳо", "Документы", "Documents"], memory: ["Хотира", "Память", "Memory"], services: ["Хизматҳо", "Сервисы", "Services"], settings: ["Танзимот", "Настройки", "Settings"],
   idle: ["Омода", "Готов", "Ready"], standby: ["«Ҷарвис» гӯед", "Скажите «Джарвис»", "Say “Jarvis”"], listening: ["Гӯш мекунам", "Слушаю", "Listening"],
-  thinking: ["Фикр мекунам", "Думаю", "Thinking"], speaking: ["Гап мезанам", "Говорю", "Speaking"], offline: ["Пайваст нест", "Нет связи", "Offline"],
+  thinking: ["Фикр мекунам", "Думаю", "Thinking"], speaking: ["Гап мезанам", "Говорю", "Speaking"], offline: ["Пайваст нест, аз нав мепайвандам…", "Нет связи, подключаюсь…", "Offline, reconnecting…"], connecting: ["Пайваст мешавам…", "Подключаюсь…", "Connecting…"], autoZone: ["Вақти ин дастгоҳ", "Время этого устройства", "Use this device's time"],
   tapToTalk: ["Барои гап задан пахш кунед", "Нажмите, чтобы говорить", "Tap to talk"], tapToStop: ["Барои қатъ кардан пахш кунед", "Нажмите, чтобы прервать", "Tap to interrupt"],
   micOn: ["Микрофонро фаъол кардан", "Включить микрофон", "Turn microphone on"], micOff: ["Микрофонро хомӯш кардан", "Выключить микрофон", "Turn microphone off"],
   placeholder: ["Ба Ҷарвис нависед…", "Напишите Джарвису…", "Message Jarvis…"], send: ["Фиристодан", "Отправить", "Send"], attach: ["Файл илова кардан", "Прикрепить файл", "Attach a file"],

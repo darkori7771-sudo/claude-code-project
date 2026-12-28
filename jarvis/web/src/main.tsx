@@ -72,6 +72,7 @@ function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [state, setState] = useState<State>("idle");
   const [online, setOnline] = useState(false);
+  const [lost, setLost] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [mic, setMic] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -95,7 +96,7 @@ function App() {
     const patch = (f: (x: Msg) => Msg) => setMsgs((l) => { const i = l.findLastIndex((x) => x.role === "assistant" && x.live); return i < 0 ? l : l.with(i, f(l[i]!)); });
     switch (m.type) {
       case "state": setState(m.state); break;
-      case "online": setOnline(m.online); if (!m.online) { setState("idle"); setAsk(null); } break;
+      case "online": setOnline(m.online); setLost(!m.online); if (!m.online) { setState("idle"); setAsk(null); } break;
       case "mic": setMic(m.active); if (!m.active) setHeard(""); break;
       case "mic_muted": setError((e) => (m.muted ? { code: "mic_muted", text: errText("mic_muted", "") } : e?.code === "mic_muted" ? null : e)); break;
       case "playing": setPlaying(m.active); if (m.active) setError(null); break;
@@ -131,10 +132,18 @@ function App() {
 
   useEffect(() => {
     live.current.connect();
-    api<Settings>("GET", "/api/settings").then((s) => { setUi(s.uiLanguage); setZone(s.timezone); setSettings(s); }, (e) => setError({ code: "", text: say(e) }));
+    api<Settings>("GET", "/api/settings").then(async (s) => {
+      setUi(s.uiLanguage);
+      // The clock, the plan and new reminders follow the place where the owner actually is.
+      const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (s.autoTimezone && here && here !== s.timezone) s = await api<Settings>("PATCH", "/api/settings", { timezone: here }).catch(() => s);
+      setZone(s.timezone); setSettings(s);
+    }, (e) => setError({ code: "", text: say(e) }));
     void navigator.serviceWorker?.register("/sw.js").catch(() => {});
     if (import.meta.env.DEV) (window as any).live = live.current;
-    return () => live.current.disconnect();
+    const wake = () => { if (!document.hidden) live.current.wake(); };
+    document.addEventListener("visibilitychange", wake); addEventListener("online", wake);
+    return () => { document.removeEventListener("visibilitychange", wake); removeEventListener("online", wake); live.current.disconnect(); };
   }, []);
   useEffect(() => { const f = feed.current; if (f) f.scrollTop = f.scrollHeight; }, [msgs, heard, view]);
   useEffect(() => { const b = box.current; if (b) { b.style.height = "auto"; b.style.height = `${Math.min(b.scrollHeight, 160)}px`; } }, [text]);
@@ -178,7 +187,7 @@ function App() {
   const change = async (p: Partial<Settings>) => { const s = await api<Settings>("PATCH", "/api/settings", p); setZone(s.timezone); setSettings(s); };
   if (!settings) return error ? <main className="gate"><p className="error">{error.text}</p></main> : null;
 
-  const label = !online ? t("offline") : t(shown);
+  const label = !online ? t(lost ? "offline" : "connecting") : t(shown);
   const chat = view === "chat", talking = msgs.length > 0;
   const hour = localHour();
   const hello = hour < 4 ? t("hello") : hour < 11 ? t("morning") : hour < 17 ? t("day") : t("evening");

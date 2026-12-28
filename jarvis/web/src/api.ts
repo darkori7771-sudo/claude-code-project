@@ -15,7 +15,7 @@ export async function api<T = any>(method: string, url: string, body?: unknown):
 }
 
 export interface Settings {
-  ownerName: string; address: string; city: string; timezone: string; uiLanguage: "tg" | "ru" | "en"; replyLanguage: "tg" | "ru" | "en" | "auto";
+  ownerName: string; address: string; city: string; timezone: string; autoTimezone: boolean; uiLanguage: "tg" | "ru" | "en"; replyLanguage: "tg" | "ru" | "en" | "auto";
   model: string; voiceEffort: string; textEffort: string; sttProvider: string; ttsProvider: string; voiceId: string; voiceStability: number;
   humor: string; wakeWord: boolean; bargeIn: boolean; autoMemory: boolean; screenControl: boolean;
 }

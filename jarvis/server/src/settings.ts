@@ -20,6 +20,8 @@ export const Settings = z.object({
   address: z.string().max(40).default("ҷаноб"),
   city: z.string().max(80).default(""),
   timezone: z.string().refine(validZone, "unknown time zone").default("Asia/Dushanbe"),
+  /** Follow the zone of the device the owner opens the app on. Turned off by choosing a zone by hand. */
+  autoTimezone: z.boolean().default(true),
   uiLanguage: z.enum(["tg", "ru", "en"]).default("tg"),
   replyLanguage: z.enum(["tg", "ru", "en", "auto"]).default("tg"),
   model: z.enum(MODELS).default("claude-opus-5-6"),

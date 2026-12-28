@@ -17,6 +17,7 @@ export class Live {
   private playAt = 0;
   private wakeLock: { release(): Promise<void> } | null = null;
   private retry = 0;
+  private again = 0;
   private stopped = false;
   private standby = false;
   private spectrum = new Uint8Array(128);
@@ -30,10 +31,14 @@ export class Live {
 
   connect(): void {
     this.stopped = false;
+    clearTimeout(this.again);
     const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
     ws.binaryType = "arraybuffer";
     this.ws = ws;
+    // A connection that neither opens nor fails would otherwise hang for minutes.
+    const slow = setTimeout(() => { if (ws.readyState === WebSocket.CONNECTING) { ws.onclose = null; ws.close(); lost(); } }, 5000);
     ws.onopen = () => {
+      clearTimeout(slow);
       this.retry = 0;
       if (this.conversationId) this.send({ type: "open", conversationId: this.conversationId });
       this.on({ type: "online", online: true });
@@ -48,15 +53,20 @@ export class Live {
       if (m.type === "mic_stopped") void this.micOff(false);
       this.on(m);
     };
-    ws.onclose = () => {
+    const lost = () => {
+      clearTimeout(slow);
       if (this.ws !== ws) return;
       this.stopPlayback();
       this.on({ type: "online", online: false });
-      if (!this.stopped) setTimeout(() => { if (!this.stopped) this.connect(); }, Math.min(10_000, 500 * 2 ** this.retry++));
+      if (!this.stopped) this.again = window.setTimeout(() => { if (!this.stopped) this.connect(); }, Math.min(3000, 300 * 2 ** this.retry++));
     };
+    ws.onclose = lost;
   }
 
-  disconnect(): void { this.stopped = true; void this.micOff(false); this.stopPlayback(); this.ws?.close(); this.ws = null; }
+  /** The page is visible again or the network is back: do not wait for the next retry. */
+  wake(): void { if (!this.stopped && (!this.ws || this.ws.readyState >= WebSocket.CLOSING)) this.connect(); }
+
+  disconnect(): void { this.stopped = true; clearTimeout(this.again); void this.micOff(false); this.stopPlayback(); this.ws?.close(); this.ws = null; }
 
   send(m: object): boolean {
     if (this.ws?.readyState !== WebSocket.OPEN) return false;

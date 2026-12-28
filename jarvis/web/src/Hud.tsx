@@ -47,7 +47,7 @@ export function LeftHud({ online }: { online: boolean }) {
         <Gauge label={t("cpu")} value={v.cpu} warn={v.cpu > 90} /><Gauge label={t("ram")} value={v.memory} warn={v.memory > 90} /><Gauge label={t("disk")} value={v.disk} warn={v.disk > 92} />
         {v.battery && <Gauge label={v.battery.charging ? t("charging") : t("battery")} value={v.battery.percent} warn={!v.battery.charging && v.battery.percent < 15} />}
       </div></Pane>}
-      <Pane title={t("links")}><ul className="links"><li className={online ? "on" : ""}>TajJarvis<b>{online ? t("linkOn") : t("offline")}</b></li>{links.map(([n, on]) => <li key={n} className={on ? "on" : ""}>{n}<b>{on ? t("linkOn") : t("linkOff")}</b></li>)}</ul></Pane>
+      <Pane title={t("links")}><ul className="links"><li className={online ? "on" : ""}>TajJarvis<b>{online ? t("linkOn") : t("linkOff")}</b></li>{links.map(([n, on]) => <li key={n} className={on ? "on" : ""}>{n}<b>{on ? t("linkOn") : t("linkOff")}</b></li>)}</ul></Pane>
     </aside>
   );
 }
