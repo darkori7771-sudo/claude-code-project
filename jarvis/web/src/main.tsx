@@ -6,6 +6,7 @@ import { type Attachment, type Msg, type Settings, api } from "./api";
 import { type Key, errText, formatDate, localHour, setUi, setZone, t, toolText } from "./i18n";
 import { Live, type State } from "./live";
 import { Core, type Place } from "./Core";
+import { UpdateNotice } from "./Update";
 import { Examples, LeftHud, RightHud, type Speed } from "./Hud";
 import { Documents, History, Memory, Plan, Services, SettingsPanel } from "./panels";
 import { Icon, Markdown, say } from "./ui";
@@ -92,6 +93,7 @@ function App() {
   useEffect(() => { const f = () => setFrame({ w: innerWidth, h: innerHeight }); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
   const feed = useRef<HTMLDivElement>(null), picker = useRef<HTMLInputElement>(null), box = useRef<HTMLTextAreaElement>(null);
   const live = useRef<Live>(null!);
+  const built = useRef<string | null>(null);
 
   const onEvent = useCallback((m: any) => {
     const patch = (f: (x: Msg) => Msg) => setMsgs((l) => { const i = l.findLastIndex((x) => x.role === "assistant" && x.live); return i < 0 ? l : l.with(i, f(l[i]!)); });
@@ -109,6 +111,8 @@ function App() {
       case "unclear": setHeard(t("unclear")); setTimeout(() => setHeard((h) => (h === t("unclear") ? "" : h)), 2500); break;
       // Two halves of one sentence: the first bubble gives way to the whole.
       case "joined": setMsgs((l) => { const i = l.findLastIndex((x) => x.role === "user"); return i < 0 ? l : l.slice(0, i); }); break;
+      // The server was replaced by another version: this page is out of date too.
+      case "version": if (built.current && m.version && built.current !== m.version) location.reload(); built.current ??= m.version; break;
       case "speed": setSpeed(m); break;
       case "wake": navigator.vibrate?.(40); break;
       case "turn_start":
@@ -223,6 +227,7 @@ function App() {
           {talking ? <div className="feed" ref={feed}>{msgs.map((m) => <Message key={m.key} m={m} onFix={fix} />)}{heard && <div className="msg user hearing"><p>{heard}</p></div>}</div>
             : <div className="welcome"><h1>{hello}{settings.ownerName ? `, ${settings.ownerName}` : ""}</h1><p>{heard || (busy ? t("tapToStop") : mic ? "" : t("tapToTalk"))}</p>{w < 1180 && <Examples onSay={submit} />}</div>}
           <div className="dock">
+            <UpdateNotice />
             {due.map((r) => <div key={r.id} className="notice remind" role="alert"><span><b>{r.text}</b><small>{r.missed ? `${t("missed")}: ` : ""}{formatDate(r.due_at, true)}</small></span><button className="quiet" onClick={() => setDue((l) => l.filter((x) => x.id !== r.id))}>{t("close")}</button></div>)}
             {ask && <div className="notice ask" role="alertdialog" aria-label={t("needsApproval")}><span><small>{t("needsApproval")}</small><b>{ask.title}</b><details><summary>{t("details")}</summary><pre>{ask.detail}</pre></details></span>
               <div className="bar"><button className="solid" onClick={() => live.current.send({ type: "confirm", id: ask.id, approve: true })}>{t("approve")}</button><button className="quiet" onClick={() => live.current.send({ type: "confirm", id: ask.id, approve: false })}>{t("decline")}</button></div></div>}

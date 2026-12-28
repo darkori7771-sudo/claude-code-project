@@ -28,6 +28,7 @@ if [ -z "$TAJJARVIS_UPDATED" ]; then
 fi
 failed() { echo; echo "Нусхаи нав тайёр нашуд. Расми ин тирезаро ба Claude фиристед."; df -h . | tail -1; [ -f build.log ] && tail -15 build.log; }
 
+unset TAJJARVIS_UPDATED
 # Packages are reinstalled only when their list has changed; a failed build leaves the previous version usable.
 lock="$(cksum < package-lock.json)"
 if [ "$(cat node_modules/.installed 2>/dev/null)" != "$lock" ]; then
@@ -45,7 +46,7 @@ stop_old
 node server/keep.mjs --detach "$log"
 for _ in $(seq 1 60); do
   if curl -fs --noproxy '*' "http://localhost:$port/api/health" >/dev/null 2>&1; then
-    open "http://localhost:$port"
+    [ -n "$TAJJARVIS_NO_OPEN" ] || open "http://localhost:$port"
     grep "setup code" "$log" | tail -1
     echo; echo "✅ TajJarvis кор мекунад: http://localhost:$port"; echo "Ин тирезаро пӯшидан мумкин аст."; exit 0
   fi

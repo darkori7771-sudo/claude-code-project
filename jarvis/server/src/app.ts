@@ -23,6 +23,7 @@ import { SettingsStore } from "./settings.ts";
 import { resample, synthesize } from "./selftest.ts";
 import { Speech } from "./speech/index.ts";
 import { Telegram, TelegramError } from "./telegram.ts";
+import { Updater } from "./update.ts";
 import { vitals } from "./system.ts";
 import type { Automation, Services } from "./tools.ts";
 import { SECRET_ENV, Vault, isSecretName } from "./vault.ts";
@@ -180,6 +181,15 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
       return { ok: false, code: (e as { code?: string }).code, detail: (e as Error).message.slice(0, 300) };
     }
   });
+  const updater = new Updater();
+  app.get("/api/update", async () => {
+    try { return await updater.check(); } catch (e) { console.error("[update]", (e as Error).message); return { available: updater.available, running: await updater.running, newer: 0, failed: true }; }
+  });
+  app.post("/api/update", async () => {
+    if (!updater.available) throw new UserError("no_update", "This copy cannot update itself");
+    updater.start(config.dataDir);
+    return { ok: true };
+  });
   app.get("/api/telegram", async () => ({ bot: await services.telegram.name(), chats: await services.telegram.discover() }));
   app.delete("/api/telegram/chats/:id", async (req) => { services.telegram.forget((req.params as { id: string }).id); return { ok: true }; });
   app.post("/api/telegram/chats/:id/test", async (req) => {
@@ -291,6 +301,7 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
     });
     socket.on("close", () => { clearInterval(ping); clients.delete(client); session.close(); });
     send({ type: "state", state: "idle" });
+    void updater.running.then((v) => send({ type: "version", version: v?.commit ?? null }));
     // Reminders that came due while nothing could receive them.
     for (const r of db.all("SELECT id,text,due_at,last_fired_at FROM reminders WHERE delivery='missed'")) {
       send({ type: "reminder", id: r.id, text: r.text, due_at: r.last_fired_at, missed: true });

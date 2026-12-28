@@ -1,3 +1,4 @@
+import { VersionLine } from "./Update";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type ServicesInfo, type Settings, api } from "./api";
 import { type Key, errText, formatDate, localDay, setUi, t } from "./i18n";
@@ -249,6 +250,7 @@ export function SettingsPanel({ live, settings, change }: { live: Live; settings
   return (
     <Page title={t("settings")}>
       {note && <p className="error" role="alert">{note}</p>}
+      <VersionLine />
       <div className="group"><h2>{t("voice")}</h2><div className="stack">
         <Field label={t("voiceChoice")}><select value={s.voiceId} onChange={(e) => set("voiceId")(e.target.value)}><option value="">{t("firstMale")}</option>{[...voices].sort((a, b) => Number(b.gender === "male") - Number(a.gender === "male")).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>
         <Field label={t("stability")}><input type="range" min={0} max={1} step={0.05} defaultValue={s.voiceStability} onPointerUp={(e) => set("voiceStability")(Number(e.currentTarget.value))} onKeyUp={(e) => set("voiceStability")(Number(e.currentTarget.value))} /></Field>
