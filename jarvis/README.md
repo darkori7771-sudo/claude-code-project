@@ -43,8 +43,8 @@ docker compose -f deploy/docker-compose.yml logs jarvis   # код запуск�
 n8n нужен, только если Джарвис должен действовать в других сервисах без экрана компьютера: писать в канал, вносить строки в таблицу. Готовый сценарий для Telegram лежит в `deploy/n8n/telegram.json`.
 
 ```
-npx n8n import:workflow --input=deploy/n8n/telegram.json
-N8N_LISTEN_ADDRESS=127.0.0.1 npx n8n start
+npx --yes n8n@2.50.20 import:workflow --input=deploy/n8n/telegram.json
+N8N_LISTEN_ADDRESS=127.0.0.1 npx --yes n8n@2.50.20 start
 ```
 
 Откройте http://localhost:5678, в узле Telegram укажите токен бота и канал, нажмите Publish. Затем в «Хизматҳо» добавьте webhook `http://127.0.0.1:5678/webhook/tajjarvis-telegram` с описанием «Пишет в мой Telegram-канал. data: {text}». `N8N_LISTEN_ADDRESS` закрывает n8n от других устройств в вашей сети: webhook не требует пароля.
