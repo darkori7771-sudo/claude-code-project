@@ -1,19 +1,21 @@
-import "@fontsource-variable/geologica/shrp.css";
+import "@fontsource-variable/exo-2/index.css";
 import "./styles.css";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Attachment, type Msg, type Settings, api } from "./api";
 import { type Key, errText, formatDate, localHour, setUi, setZone, t, toolText } from "./i18n";
 import { Live, type State } from "./live";
-import { Cloth } from "./Cloth";
-import { Documents, History, Memory, Plan, PlanList, Services, SettingsPanel } from "./panels";
-import { Icon, Markdown, applyLook, say } from "./ui";
+import { Core, type Place } from "./Core";
+import { Examples, LeftHud, RightHud } from "./Hud";
+import { Documents, History, Memory, Plan, Services, SettingsPanel } from "./panels";
+import { Icon, Markdown, say } from "./ui";
 
 const VIEWS = ["chat", "history", "plan", "documents", "memory", "services", "settings"] as const;
 type View = (typeof VIEWS)[number];
 let seq = 0;
 const key = () => `m${++seq}`;
 
+const wide = () => innerWidth >= 1000;
 const SILENT = { levels: () => ({ level: 0, spectrum: new Uint8Array(128) }) };
 
 function Gate({ initialized, onIn }: { initialized: boolean; onIn(): void }) {
@@ -24,7 +26,7 @@ function Gate({ initialized, onIn }: { initialized: boolean; onIn(): void }) {
     api("POST", initialized ? "/api/login" : "/api/setup", { password: f.get("password"), ...(initialized ? {} : { token: f.get("token") }) }).then(onIn, (x) => setErr(say(x)));
   };
   return (
-    <main className="gate"><div className="weave"><Cloth live={SILENT} state="idle" offline={false} /></div><form onSubmit={submit}>
+    <main className="gate"><Core live={SILENT} state="idle" offline={false} place={wide() ? { cx: 0.31, cy: 0.5, size: 0.8 } : { cx: 0.5, cy: 0.25, size: 0.8 }} /><form onSubmit={submit}>
       <h1>TajJarvis</h1><p className="lead">{initialized ? t("loginHint") : t("setupHint")}</p>
       {!initialized && <label className="field"><span>{t("setupCode")}</span><input name="token" required autoComplete="off" autoFocus /></label>}
       <label className="field"><span>{initialized ? t("password") : t("newPassword")}</span><input name="password" type="password" required minLength={initialized ? 1 : 10} autoComplete={initialized ? "current-password" : "new-password"} autoFocus={initialized} /></label>
@@ -84,6 +86,8 @@ function App() {
   const [uploading, setUploading] = useState(0);
   const [aloud, setAloud] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [frame, setFrame] = useState({ w: innerWidth, h: innerHeight });
+  useEffect(() => { const f = () => setFrame({ w: innerWidth, h: innerHeight }); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
   const feed = useRef<HTMLDivElement>(null), picker = useRef<HTMLInputElement>(null), box = useRef<HTMLTextAreaElement>(null);
   const live = useRef<Live>(null!);
 
@@ -179,24 +183,27 @@ function App() {
   const hour = localHour();
   const hello = hour < 4 ? t("hello") : hour < 11 ? t("morning") : hour < 17 ? t("day") : t("evening");
   const nav = VIEWS.map((v) => <button key={v} className={view === v ? "on" : ""} aria-current={view === v ? "page" : undefined} onClick={() => go(v)}>{t(v as Key)}</button>);
+  const { w, h } = frame, big = w >= 1000, short = Math.min(w, h);
+  const place: Place = !chat ? (big ? { cx: 0.13, cy: 0.4, size: Math.min(0.42, (w * 0.25) / short) } : { cx: 0.5, cy: -0.4, size: 0.5 })
+    : talking ? (big ? { cx: 0.5, cy: 0.245, size: 0.42 } : { cx: 0.5, cy: 0.165, size: Math.min(0.46, (h * 0.21) / short) })
+    : big ? { cx: 0.5, cy: 0.405, size: 0.68 } : { cx: 0.5, cy: 0.3, size: Math.min(0.86, (h * 0.42) / short) };
+  const hit = place.size * short * 0.64, under = place.cy * h + (place.size * short) / 2;
   return (
     <div className={`app ${chat ? (talking ? "talking" : "home") : "reading"}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files.length) void attach(e.dataTransfer.files); }}>
-      <section className="weave">
-        <button className="cloth" onClick={chat ? orbTap : () => go("chat")} aria-label={!chat ? t("chat") : busy ? t("tapToStop") : mic ? t("micOff") : t("tapToTalk")}><Cloth live={live.current} state={shown} offline={!online} /></button>
-        <div className="tag"><strong role="status">{label}</strong><span>{heard || (busy ? t("tapToStop") : mic ? t("micOff") : t("tapToTalk"))}</span></div>
-      </section>
-      <div className="desk">
-        <header className="top">
-          <button className="brand" onClick={() => go("chat")}>TajJarvis</button>
-          <nav className="words" aria-label={t("menu")}>{nav}</nav>
-          <button className="quiet burger" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? t("close") : t("menu")}</button>
-        </header>
-        {menu && <nav className="sheet" aria-label={t("menu")}>{nav}</nav>}
-        {chat ? <>
+      <Core live={live.current} state={shown} offline={!online} place={place} />
+      <button className="hit" style={{ left: place.cx * w - hit / 2, top: place.cy * h - hit / 2, width: hit, height: hit }} onClick={chat ? orbTap : () => go("chat")} aria-label={!chat ? t("chat") : busy ? t("tapToStop") : mic ? t("micOff") : t("tapToTalk")} />
+      <header className="top">
+        <button className="brand" onClick={() => go("chat")}>TajJarvis</button>
+        <nav className="words" aria-label={t("menu")}>{nav}</nav>
+        <button className="quiet burger" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? t("close") : t("menu")}</button>
+      </header>
+      {menu && <nav className="sheet" aria-label={t("menu")}>{nav}</nav>}
+      {chat ? <>
+        {big && w >= 1180 && <><LeftHud online={online} /><RightHud version={version} home={!talking} onSay={submit} /></>}
+        <div className="desk" style={{ paddingTop: under }}>
+          <p className={`readout ${shown}`} role="status">{label}</p>
           {talking ? <div className="feed" ref={feed}>{msgs.map((m) => <Message key={m.key} m={m} onFix={fix} />)}{heard && <div className="msg user hearing"><p>{heard}</p></div>}</div>
-            : <div className="welcome"><h1>{hello}{settings.ownerName ? `, ${settings.ownerName}` : ""}</h1>
-              <PlanList version={version} compact quiet />
-              <div className="group"><h2>{t("trySaying")}</h2><ul className="says">{(["ex1", "ex2", "ex3", "ex4"] as const).map((k) => <li key={k}><button onClick={() => submit(t(k))}>{t(k)}</button></li>)}</ul></div></div>}
+            : <div className="welcome"><h1>{hello}{settings.ownerName ? `, ${settings.ownerName}` : ""}</h1><p>{heard || (busy ? t("tapToStop") : mic ? "" : t("tapToTalk"))}</p>{w < 1180 && <Examples onSay={submit} />}</div>}
           <div className="dock">
             {due.map((r) => <div key={r.id} className="notice remind" role="alert"><span><b>{r.text}</b><small>{r.missed ? `${t("missed")}: ` : ""}{formatDate(r.due_at, true)}</small></span><button className="quiet" onClick={() => setDue((l) => l.filter((x) => x.id !== r.id))}>{t("close")}</button></div>)}
             {ask && <div className="notice ask" role="alertdialog" aria-label={t("needsApproval")}><span><small>{t("needsApproval")}</small><b>{ask.title}</b><details><summary>{t("details")}</summary><pre>{ask.detail}</pre></details></span>
@@ -215,10 +222,10 @@ function App() {
                 : <button type="button" className={`round ${mic ? "live" : "primary"}`} aria-label={mic ? t("micOff") : t("micOn")} aria-pressed={mic} onClick={() => void toggleMic()}><Icon name="mic" /></button>}
             </form>
           </div>
-        </> : <main className="side">{view === "history" ? <History open={(id) => void open(id)} current={conv} onDeleted={(id) => { if (id === conv) { void open(null); setView("history"); } }} />
+        </div>
+      </> : <main className="side">{view === "history" ? <History open={(id) => void open(id)} current={conv} onDeleted={(id) => { if (id === conv) { void open(null); setView("history"); } }} />
           : view === "plan" ? <Plan version={version} /> : view === "documents" ? <Documents version={version} /> : view === "memory" ? <Memory version={version} />
           : view === "services" ? <Services /> : <SettingsPanel live={live.current} settings={settings} change={change} />}</main>}
-      </div>
     </div>
   );
 }
@@ -233,5 +240,4 @@ function Root() {
   return st.authenticated ? <App /> : <Gate initialized={st.initialized} onIn={load} />;
 }
 
-applyLook();
 createRoot(document.getElementById("root")!).render(<Root />);

@@ -14,13 +14,6 @@ export const Icon = ({ name, size = 22 }: { name: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={P[name]} /></svg>
 );
 
-export type Look = "auto" | "day" | "night";
-export const getLook = (): Look => (localStorage.getItem("look") as Look) ?? "auto";
-export function applyLook(look: Look = getLook()): void {
-  localStorage.setItem("look", look);
-  if (look === "auto") delete document.documentElement.dataset.look; else document.documentElement.dataset.look = look;
-}
-
 export const say = (e: unknown): string => {
   const x = e as ApiError & { code?: string };
   return errText(x.code ?? "internal", x.message ?? String(e));

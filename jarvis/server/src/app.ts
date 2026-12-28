@@ -22,6 +22,7 @@ import { Session } from "./session.ts";
 import { SettingsStore } from "./settings.ts";
 import { resample, synthesize } from "./selftest.ts";
 import { Speech } from "./speech/index.ts";
+import { vitals } from "./system.ts";
 import type { Automation, Services } from "./tools.ts";
 import { SECRET_ENV, Vault, isSecretName } from "./vault.ts";
 
@@ -175,6 +176,7 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
       return { ok: false, detail: (e as Error).message.slice(0, 300) };
     }
   });
+  app.get("/api/system", async () => vitals());
   app.get("/api/voices", async () => (await speech.eleven()?.voices()) ?? []);
 
   app.post("/api/automations", async (req) => {

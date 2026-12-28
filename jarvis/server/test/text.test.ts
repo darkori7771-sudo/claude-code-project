@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SentenceSplitter, TagStripper, guessLang, isEcho, isStopCommand, matchWake, normalizeTajik, parseConsent, speakable, tajikNumber, tajikOrdinal } from "../src/speech/text.ts";
 import { Vad } from "../src/speech/vad.ts";
+import { parseBattery, parseMemory } from "../src/system.ts";
 import { fromLocal, nextOccurrence, toLocal } from "../src/time.ts";
 
 test("Tajik numbers", () => {
@@ -105,4 +106,11 @@ test("local time, DST and repeats", () => {
   assert.equal(next("2026-12-25T09:00", "weekdays"), "2026-12-28 09:00");
   assert.equal(next("2027-01-31T09:00", "monthly"), "2027-02-28 09:00");
   assert.equal(nextOccurrence(new Date(), "none", "Asia/Dushanbe", new Date()), null);
+});
+
+test("macOS readings", () => {
+  assert.deepEqual(parseBattery("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t69%; discharging; 5:12 remaining present: true"), { percent: 69, charging: false });
+  assert.deepEqual(parseBattery("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged; 0:00 remaining present: true"), { percent: 100, charging: true });
+  assert.equal(parseBattery("Now drawing from 'AC Power'"), null);
+  assert.equal(parseMemory("System-wide memory free percentage: 62%")!.toFixed(2), "0.38");
 });
