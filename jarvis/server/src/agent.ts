@@ -25,6 +25,7 @@ export type AgentEvent =
   | { type: "delta"; text: string }
   | { type: "tool"; name: string; state: "start" | "done" | "error" }
   | { type: "sources"; sources: Source[] }
+  | { type: "progress"; text: string }
   | { type: "user_text"; from: string; text: string };
 
 /** An error whose message is safe and useful to show to the owner. `code` is translated by the UI. */
@@ -38,15 +39,15 @@ const COMPACT_AFTER = 120_000;
 export class Agent {
   constructor(private s: Services, private files: AttachmentStore) {}
 
-  client(): Anthropic {
+  client = (): Anthropic => {
     const apiKey = this.s.vault.get("anthropic");
     if (!apiKey) throw new UserError("no_anthropic_key", "Claude API key is not configured");
     return new Anthropic({ apiKey, authToken: null, baseURL: this.s.config.anthropicBase ?? "https://api.anthropic.com" });
-  }
+  };
 
   createConversation(): string {
     const id = crypto.randomUUID();
-    const system = buildSystem(this.s.settings.get(), this.s.memory.list(), this.s.computer.enabled, this.s.dictionary.list());
+    const system = buildSystem(this.s.settings.get(), this.s.memory.list(), this.s.computer.enabled, this.s.dictionary.list(), this.s.settings.get().screenControl);
     this.s.db.run("INSERT INTO conversations(id,system,tools,created_at,updated_at) VALUES(?,?,?,?,?)",
       id, system, JSON.stringify(toolDefinitions()), now(), now());
     return id;
@@ -191,7 +192,7 @@ export class Agent {
       const results = await Promise.all(calls.map(async (c): Promise<Anthropic.Beta.BetaToolResultBlockParam> => {
         const r = signal.aborted
           ? { content: "Interrupted by the owner before this ran.", isError: true }
-          : await runTool(c.name, c.input, { conversationId: conv, signal, confirm: opts.confirm }, this.s);
+          : await runTool(c.name, c.input, { conversationId: conv, signal, confirm: opts.confirm, progress: (text) => emit({ type: "progress", text }) }, this.s);
         emit({ type: "tool", name: c.name, state: r.isError ? "error" : "done" });
         return { type: "tool_result", tool_use_id: c.id, content: r.content, is_error: r.isError };
       }));

@@ -17,13 +17,13 @@ export async function api<T = any>(method: string, url: string, body?: unknown):
 export interface Settings {
   ownerName: string; address: string; city: string; timezone: string; uiLanguage: "tg" | "ru" | "en"; replyLanguage: "tg" | "ru" | "en" | "auto";
   model: string; voiceEffort: string; textEffort: string; sttProvider: string; ttsProvider: string; voiceId: string; voiceStability: number;
-  humor: string; wakeWord: boolean; bargeIn: boolean; autoMemory: boolean;
+  humor: string; wakeWord: boolean; bargeIn: boolean; autoMemory: boolean; screenControl: boolean;
 }
 export interface Attachment { id: string; name: string; kind: string }
-export interface Msg { key: string; role: "user" | "assistant"; text: string; attachments?: Attachment[]; sources?: { url: string; title: string }[]; tools?: { name: string; state: string }[]; interrupted?: boolean; live?: boolean; channel?: "voice" | "text" }
+export interface Msg { key: string; role: "user" | "assistant"; text: string; attachments?: Attachment[]; sources?: { url: string; title: string }[]; tools?: { name: string; state: string }[]; interrupted?: boolean; live?: boolean; channel?: "voice" | "text"; note?: string }
 export interface KeyInfo { configured: boolean; source: "env" | "vault" | null; hint: string | null }
 export interface ServicesInfo {
-  keys: Record<"anthropic" | "elevenlabs" | "youtube", KeyInfo>; localSpeech: { configured: boolean };
+  keys: Record<"anthropic" | "elevenlabs" | "youtube", KeyInfo>; localSpeech: { configured: boolean }; mac: { available: boolean };
   push: { publicKey: string; devices: number; secureOrigin: boolean };
   automations: { id: number; name: string; description: string; url: string; needs_confirm: boolean; enabled: boolean; has_auth: boolean }[];
 }

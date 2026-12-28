@@ -7,6 +7,7 @@ import { after, describe, test } from "node:test";
 import WebSocket from "ws";
 import { type App, buildApp } from "../src/app.ts";
 import { Computer } from "../src/computer.ts";
+import { Mac } from "../src/mac.ts";
 import { claudeStub, elevenStub, hookStub, type Reply } from "./stubs.ts";
 
 const PASSWORD = "a-long-password";
@@ -263,6 +264,98 @@ describe("the owner's Mac", () => {
     c.send({ type: "text", text: "Телеграмро кушо" });
     await c.wait((e) => e.type === "turn_end");
     assert.match(x.claude.requests[1].messages.at(-1).content[0].content, /only when JARVIS itself runs/);
+  });
+});
+
+describe("operating the Mac", () => {
+  /** The main chat asks for a screen task; `steps` are the operator's replies. */
+  const operate = async (steps: Reply[], opts: { front?: () => { bundle: string; app: string; title: string }; on?: boolean } = {}) => {
+    let k = 0;
+    const isOperator = (b: any) => b.tools.some((t: any) => t.type === "computer_toolset_20260801");
+    const x = await start((b) => {
+      if (isOperator(b)) return steps[k++] ?? { text: "Тамом." };
+      return b.messages.at(-1).content.some((c: any) => c.type === "tool_result") ? { text: "Шуд." } : { tools: [{ name: "operate_mac", input: { task: "Ба Алӣ дар Telegram салом навис" } }] };
+    });
+    const ran: string[][] = [];
+    x.app.services.mac = new Mac(true, x.dir, async (file, args) => {
+      if (file.endsWith("screencapture")) { fs.writeFileSync(args.at(-1)!, "jpeg"); return ""; }
+      if (!file.includes("mac-helper")) return "";
+      if (args[0] === "info") return JSON.stringify({ width: 3136, height: 2000, screenRecording: true, accessibility: true });
+      if (args[0] === "front") return JSON.stringify(opts.front?.() ?? { bundle: "ru.keepcoder.Telegram", app: "Telegram", title: "Алӣ" });
+      ran.push(args);
+      return "";
+    });
+    x.app.services.computer = new Computer(true, async () => {});
+    if (opts.on !== false) await x.api("PATCH", "/api/settings", { screenControl: true });
+    const c = await Client.open(x.base, x.cookie);
+    c.send({ type: "text", text: "Ба Алӣ салом гӯй" });
+    const operatorRequests = () => x.claude.requests.filter(isOperator);
+    const lastResults = (n: number) => operatorRequests()[n].messages.at(-1).content;
+    return { ...x, c, ran, operatorRequests, lastResults };
+  };
+  const pc = (name: string, input: object = {}) => ({ name, input, toolset: "computer" });
+
+  test("sees, clicks at the right place, types, and asks before sending", async () => {
+    const x = await operate([
+      { tools: [pc("screenshot")] },
+      { tools: [pc("left_click", { coordinate: [100, 50] }), pc("type", { text: "Салом, Алӣ!" }), pc("screenshot")] },
+      { text: "Паём тайёр аст.", tools: [{ name: "ask_owner", input: { question: "Ба Алӣ «Салом, Алӣ!» фиристам?", detail: "Салом, Алӣ!" } }] },
+      { tools: [pc("key", { text: "Return" }), pc("screenshot")] },
+      { text: "Паём фиристода шуд, дар чат намоён аст." },
+    ]);
+    const ask = await x.c.wait((e) => e.type === "confirm");
+    assert.match(ask.title, /Алӣ/);
+    assert.ok(!x.ran.some((r) => r[0] === "key"), "nothing is sent before approval");
+    x.c.send({ type: "confirm", id: ask.id, approve: true });
+    await x.c.wait((e) => e.type === "turn_end");
+    // The 3136-point screen is shown at half size, so coordinates double.
+    assert.deepEqual(x.ran, [["click", "200", "100", "left", "1", ""], ["type", "Салом, Алӣ!"], ["key", "Return", "1"]]);
+    assert.equal(x.lastResults(1)[0].content[0].type, "image");
+    assert.ok(x.c.events.some((e) => e.type === "progress" && /тайёр/.test(e.text)));
+    const main = x.claude.requests.at(-1);
+    assert.match(main.messages.at(-1).content[0].content, /Паём фиристода шуд/);
+    assert.ok(!JSON.stringify(main).includes('"image"'), "screenshots stay out of the main chat");
+  });
+
+  test("a declined step is not done, and later actions in a failed batch are skipped", async () => {
+    const x = await operate([
+      { tools: [pc("screenshot")] },
+      { tools: [pc("left_click", { coordinate: [9999, 1] }), pc("type", { text: "x" })] },
+      { tools: [{ name: "ask_owner", input: { question: "Фиристам?", detail: "x" } }] },
+      { text: "Нафиристодам." },
+    ]);
+    x.c.send({ type: "confirm", id: (await x.c.wait((e) => e.type === "confirm")).id, approve: false });
+    await x.c.wait((e) => e.type === "turn_end");
+    assert.equal(x.ran.length, 0);
+    assert.match(x.lastResults(2)[0].content, /outside the 1568x1000 screenshot/);
+    assert.equal(x.lastResults(2)[1].content, "Not executed: an earlier computer action in this turn failed.");
+    assert.match(x.lastResults(3)[0].content[0].text, /declined/);
+  });
+
+  test("never acts in a shell, a password manager or the TajJarvis window", async () => {
+    for (const front of [{ bundle: "com.apple.Terminal", app: "Terminal", title: "zsh" }, { bundle: "com.apple.Passwords", app: "Passwords", title: "" }, { bundle: "com.apple.systempreferences", app: "System Settings", title: "" }, { bundle: "com.apple.Safari", app: "Safari", title: "TajJarvis" }]) {
+      const x = await operate([{ tools: [pc("screenshot")] }, { tools: [pc("type", { text: "rm -rf" })] }, { text: "Наметавонам." }], { front: () => front });
+      await x.c.wait((e) => e.type === "turn_end");
+      assert.equal(x.ran.length, 0, front.app);
+      assert.equal(x.lastResults(2)[0].is_error, true);
+    }
+  });
+
+  test("is off until the owner turns it on", async () => {
+    const x = await operate([], { on: false });
+    await x.c.wait((e) => e.type === "turn_end");
+    assert.equal(x.operatorRequests().length, 0);
+    assert.match(x.claude.requests.at(-1).messages.at(-1).content[0].content, /switched off/);
+  });
+
+  test("stops at once when interrupted", async () => {
+    const x = await operate([{ tools: [pc("screenshot")] }, { tools: [pc("wait", { duration: 1 }), pc("type", { text: "x" })] }]);
+    await x.c.wait((e) => e.type === "tool" && e.name === "operate_mac");
+    await new Promise((r) => setTimeout(r, 300));
+    x.c.send({ type: "interrupt" });
+    await x.c.wait((e) => e.type === "turn_end");
+    await new Promise((r) => setTimeout(r, 900));
+    assert.equal(x.ran.length, 0);
   });
 });
 

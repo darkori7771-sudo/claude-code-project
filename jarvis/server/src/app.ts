@@ -15,6 +15,7 @@ import type { Config } from "./config.ts";
 import { Db, now } from "./db.ts";
 import { Dictionary } from "./dictionary.ts";
 import { AttachmentStore } from "./files.ts";
+import { Mac } from "./mac.ts";
 import { CATEGORIES, MemoryStore } from "./memory.ts";
 import { Push, Scheduler } from "./scheduler.ts";
 import { Session } from "./session.ts";
@@ -42,7 +43,7 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
   const vault = new Vault(db, config.dataDir, config.masterKey, env);
   const settings = new SettingsStore(db);
   const memory = new MemoryStore(db);
-  const services: Services = { db, vault, config, settings, memory, computer: new Computer(config.computerControl), dictionary: new Dictionary(db) };
+  const services: Services = { db, vault, config, settings, memory, computer: new Computer(config.computerControl), dictionary: new Dictionary(db), mac: new Mac(config.computerControl, config.dataDir), claude: () => agent.client() };
   const speech = new Speech(services);
   const files = new AttachmentStore(db, config.dataDir, speech.transcribe);
   const agent = new Agent(services, files);
@@ -119,6 +120,7 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
   app.get("/api/services", async () => ({
     keys: Object.fromEntries((Object.keys(SECRET_ENV) as (keyof typeof SECRET_ENV)[]).map((n) => [n, vault.describe(n)])),
     localSpeech: { configured: !!config.speechUrl },
+    mac: { available: services.mac.available },
     push: { publicKey: push.publicKey, devices: db.get<{ n: number }>("SELECT count(*) n FROM push_subscriptions")!.n, secureOrigin: https },
     automations: db.all<Automation>("SELECT * FROM automations ORDER BY name").map(({ auth_header, ...a }) => ({ ...a, needs_confirm: !!a.needs_confirm, enabled: !!a.enabled, has_auth: !!auth_header })),
   }));
@@ -149,6 +151,11 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
         const { pcm, rate } = await synthesize(e, said);
         if (!pcm.length) throw new UserError("no_audio", "The speech service returned no audio");
         return { ok: true, detail: `🔊 ${(pcm.length / 2 / rate).toFixed(1)} s, 🎤 «${await e.transcribe(resample(pcm, rate))}»` };
+      }
+      if (name === "mac") {
+        await services.mac.requestPermissions();
+        const i = await services.mac.info();
+        return { ok: i.screenRecording && i.accessibility, detail: `${i.screenRecording ? "✓" : "✗"} Screen Recording, ${i.accessibility ? "✓" : "✗"} Accessibility` };
       }
       if (name === "local") {
         const l = speech.local();

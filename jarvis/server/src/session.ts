@@ -16,7 +16,7 @@ const GREETING = { tg: "Лаббай, гӯш мекунам.", ru: "Слушаю
 
 const CONFIRM_Q = { tg: "Тасдиқ мекунед?", ru: "Подтверждаете?", en: "Do you confirm?", auto: "Тасдиқ мекунед?" };
 
-interface Turn { id: number; abort: AbortController; tts: TtsStream | null; spoken: string; done: Promise<void>; finish(): void; speaking: boolean }
+interface Turn { id: number; abort: AbortController; tts: TtsStream | null; spoken: string; done: Promise<void>; finish(): void; speaking: boolean; onScreen: boolean }
 
 /**
  * One connected client. Pipeline: microphone -> VAD / streaming STT -> Claude -> sentences -> TTS -> client.
@@ -161,6 +161,11 @@ export class Session {
     const text = this.s.dictionary.apply(raw);
     if (this.echo(text)) { this.wire.json({ type: "stt_partial", text: "" }); return; }
     if (this.audible && !this.s.settings.get().bargeIn && !isStopCommand(text)) return;
+    // While JARVIS works on the screen, a song or a video may be talking. Only a clear order counts then.
+    if (this.turn?.onScreen && !isStopCommand(text) && matchWake(text) === null && !(this.pending.size && parseConsent(text) !== null)) {
+      this.wire.json({ type: "stt_partial", text: "" });
+      return;
+    }
     this.extendActive();
     this.wire.json({ type: "stt_final", text });
     if (this.pending.size) {
@@ -194,7 +199,7 @@ export class Session {
 
   private begin(): Turn {
     let finish!: () => void;
-    const t: Turn = { id: ++this.turnSeq, abort: new AbortController(), tts: null, spoken: "", speaking: false, done: new Promise((r) => { finish = r; }), finish: () => finish() };
+    const t: Turn = { id: ++this.turnSeq, abort: new AbortController(), tts: null, spoken: "", speaking: false, onScreen: false, done: new Promise((r) => { finish = r; }), finish: () => finish() };
     this.turn = t;
     return t;
   }
@@ -299,7 +304,10 @@ export class Session {
             const shown = strip.push(e.text);
             if (shown) this.wire.json({ type: "delta", turn: t.id, text: shown });
             voice?.say(e.text);
-          } else this.wire.json({ ...e, turn: t.id });
+          } else {
+            if (e.type === "tool" && e.name === "operate_mac") t.onScreen = e.state === "start";
+            this.wire.json({ ...e, turn: t.id });
+          }
         },
         confirm: (req) => {
           voice?.say(`${req.title}. ${CONFIRM_Q[this.s.settings.get().replyLanguage]}\n`);

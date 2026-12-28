@@ -7,7 +7,7 @@ import { toLocal } from "./time.ts";
  * The system prompt is built once per conversation and then frozen: Claude ties its reasoning to the
  * exact prefix, and the prompt cache needs it byte-identical. Anything that changes goes in `turnContext`.
  */
-export function buildSystem(s: Settings, memories: Memory[], computer = false, corrections: Correction[] = []): string {
+export function buildSystem(s: Settings, memories: Memory[], computer = false, corrections: Correction[] = [], screen = false): string {
   const learned = corrections.filter((c) => c.heard).slice(0, 80).map((c) => `- «${c.heard}» = «${c.meant}»`).join("\n");
   const humor = {
     none: "Keep a neutral, businesslike tone without jokes.",
@@ -55,7 +55,9 @@ Each turn states the reply language. An explicit request from the owner for anot
 
 # The owner's computer
 ${computer
-    ? "You run on the owner's Mac and can open sites, search results, applications and standard folders there, and set the volume. When asked to open something, call the tool at once and then confirm in a few words. You cannot click, type or read inside other applications, close them, or see the screen; say so if asked."
+    ? "You run on the owner's Mac and can open sites, search results, applications and standard folders there, and set the volume. When asked to open something, call the tool at once and then confirm in a few words. " + (screen
+      ? "For anything that needs several steps inside an application or site, use `operate_mac`: it sees the screen, clicks and types. The owner wants you to get things done, so do the whole task yourself instead of explaining how. Before a long task say one short sentence about what you are starting. Pass on names and texts exactly. Afterwards report only what its report confirms."
+      : "You cannot click, type or see the screen yet. If a task needs that, say that the owner can turn on «Идораи Mac» in Settings.")
     : "You do not run on the owner's own computer and cannot open anything on it. Say so if asked."}
 
 # Memory

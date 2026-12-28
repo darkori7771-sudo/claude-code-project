@@ -6,18 +6,23 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
 
-export type Reply = { text?: string; tools?: { name: string; input: unknown }[]; stop?: string; delayMs?: number; cite?: { url: string; title: string } };
+export type Reply = { text?: string; tools?: { name: string; input: unknown; toolset?: string }[]; stop?: string; delayMs?: number; cite?: { url: string; title: string } };
 
 const listen = (s: http.Server) => new Promise<string>((r) => s.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${(s.address() as AddressInfo).port}`)));
 
 /** Checks the invariants the real API enforces and that we must never break. */
 function validate(body: any): string | null {
   const ids = new Set<string>();
+  const sets = new Map<string, string | undefined>();
   let open: string[] = [];
   for (const [i, m] of body.messages.entries()) {
     const results = (Array.isArray(m.content) ? m.content : (m.content = [{ type: "text", text: m.content }])).filter((b: any) => b.type === "tool_result").map((b: any) => b.tool_use_id);
     if (open.length && (m.role !== "user" || open.some((id) => !results.includes(id)))) return `messages.${i}: tool_use without tool_result`;
     if (results.some((id: string) => !ids.has(id))) return `messages.${i}: unexpected tool_result`;
+    for (const b of m.content) {
+      if (b.type === "tool_use") sets.set(b.id, b.toolset_name);
+      if (b.type === "tool_result" && b.toolset_name !== sets.get(b.tool_use_id)) return `messages.${i}: toolset_name mismatch`;
+    }
     open = m.role === "assistant" ? m.content.filter((b: any) => b.type === "tool_use").map((b: any) => b.id) : [];
     open.forEach((id) => ids.add(id));
     if (!m.content.length || m.content.some((b: any) => b.type === "text" && !b.text.trim())) return `messages.${i}: empty text`;
@@ -67,7 +72,7 @@ export async function claudeStub(script: (body: any, n: number) => Reply) {
       ev("content_block_stop", { index: i++ });
     }
     for (const [k, t] of (r.tools ?? []).entries()) {
-      ev("content_block_start", { index: i, content_block: { type: "tool_use", id: `toolu_${requests.length}_${k}`, name: t.name, input: {} } });
+      ev("content_block_start", { index: i, content_block: { type: "tool_use", id: `toolu_${requests.length}_${k}`, name: t.name, input: {}, ...(t.toolset ? { toolset_name: t.toolset } : {}) } });
       const j = JSON.stringify(t.input);
       ev("content_block_delta", { index: i, delta: { type: "input_json_delta", partial_json: j.slice(0, 7) } });
       ev("content_block_delta", { index: i, delta: { type: "input_json_delta", partial_json: j.slice(7) } });

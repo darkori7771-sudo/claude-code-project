@@ -43,6 +43,7 @@ function Message({ m, onFix }: { m: Msg; onFix(heard: string, meant: string): vo
       {edit && <form className="fixing" onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get("meant")).trim(); if (v.length > 1) { setEdit(false); onFix(m.text, v); } }}>
         <label className="field"><span>{t("fixHint")}</span><input name="meant" defaultValue={m.text} maxLength={300} autoFocus onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === "Escape") setEdit(false); }} /></label>
         <div className="bar"><button className="primary">{t("fixSave")}</button><button type="button" className="quiet" onClick={() => setEdit(false)}>{t("cancel")}</button></div></form>}
+      {m.live && m.note && <p className="note">{m.note}</p>}
       {m.interrupted && <small className="cut">{t("interrupted")}</small>}
       {!!m.sources?.length && <details className="sources"><summary>{t("sources")} ({m.sources.length})</summary><ul>{m.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a> <small>{new URL(s.url).hostname}</small></li>)}</ul></details>}
     </div>
@@ -102,6 +103,7 @@ function App() {
         break;
       case "user_text": setMsgs((l) => l.map((x) => (x.role === "user" && x.text === m.from ? { ...x, text: m.text } : x))); break;
       case "delta": patch((x) => ({ ...x, text: x.text + m.text })); break;
+      case "progress": patch((x) => ({ ...x, note: m.text })); break;
       case "tool": patch((x) => {
         const tools = [...(x.tools ?? [])];
         if (m.state === "start") tools.push({ name: m.name, state: "start" });

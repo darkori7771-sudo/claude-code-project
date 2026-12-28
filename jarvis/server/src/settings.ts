@@ -32,6 +32,8 @@ export const Settings = z.object({
   humor: z.enum(["none", "light", "witty"]).default("light"),
   wakeWord: z.boolean().default(false),
   bargeIn: z.boolean().default(true),
+  /** Lets Claude see the screen and use mouse and keyboard. Off until the owner turns it on. */
+  screenControl: z.boolean().default(false),
   autoMemory: z.boolean().default(true),
 });
 export type Settings = z.infer<typeof Settings>;

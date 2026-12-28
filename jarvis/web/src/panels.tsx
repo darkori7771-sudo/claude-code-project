@@ -206,6 +206,9 @@ export function SettingsPanel({ live, settings, change }: { live: Live; settings
   const [actions, setActions] = useState<any[] | null>(null);
   const [pw, setPw] = useState("");
   const [note, setNote] = useState("");
+  const [mac, setMac] = useState(false);
+  const [perm, checkMac] = useCheck("mac");
+  useEffect(() => { api<ServicesInfo>("GET", "/api/services").then((x) => setMac(x.mac.available), () => {}); }, []);
   useEffect(() => { api("GET", "/api/voices").then(setVoices, () => {}); }, []);
   const set = <K extends keyof Settings>(k: K) => (v: Settings[K]) => { change({ [k]: v } as Partial<Settings>).then(() => setNote(""), (e) => setNote(say(e))); };
   const blur = (k: "ownerName" | "address" | "city" | "timezone") => ({ defaultValue: s[k], onBlur: (e: any) => { if (e.target.value !== s[k]) set(k)(e.target.value.trim()); } });
@@ -224,6 +227,11 @@ export function SettingsPanel({ live, settings, change }: { live: Live; settings
         <Choice label={t("stt")} value={s.sttProvider} options={prov} onChange={set("sttProvider")} />
         <Choice label={t("tts")} value={s.ttsProvider} options={prov} onChange={set("ttsProvider")} />
       </div></div>
+      {mac && <div className="group"><h2>{t("macControl")}</h2><div className="stack">
+        <Toggle label={t("screenControl")} hint={t("screenHint")} value={s.screenControl} onChange={(v) => { set("screenControl")(v); if (v) checkMac(); }} />
+        <button onClick={checkMac}>{t("permissions")}</button>
+        {perm.state !== "idle" && <><Status c={perm} ready idle="" />{perm.state === "bad" && <p className="lead">{t("permHint")}</p>}</>}
+      </div></div>}
       <div className="group"><h2>{t("language")}</h2><div className="stack">
         <Choice label={t("uiLanguage")} value={s.uiLanguage} options={langs} onChange={(v) => { setUi(v); set("uiLanguage")(v); }} />
         <Choice label={t("replyLanguage")} value={s.replyLanguage} options={[...langs, ["auto", t("sameAsMine")]]} onChange={set("replyLanguage")} />

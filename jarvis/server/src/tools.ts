@@ -2,6 +2,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { Computer, FOLDERS } from "./computer.ts";
 import type { Config } from "./config.ts";
+import type { Mac } from "./mac.ts";
+import { operate } from "./operator.ts";
 import type { Db } from "./db.ts";
 import type { Dictionary } from "./dictionary.ts";
 import { now } from "./db.ts";
@@ -16,8 +18,10 @@ export interface ToolContext {
   signal: AbortSignal;
   /** Resolves true only if the owner approved. */
   confirm(req: ConfirmRequest): Promise<boolean>;
+  /** Short notes on what a long task is doing. */
+  progress?(text: string): void;
 }
-export interface Services { db: Db; vault: Vault; config: Config; settings: SettingsStore; memory: MemoryStore; computer: Computer; dictionary: Dictionary }
+export interface Services { db: Db; vault: Vault; config: Config; settings: SettingsStore; memory: MemoryStore; computer: Computer; dictionary: Dictionary; mac: Mac; claude(): Anthropic }
 
 export class Declined extends Error {
   constructor() { super("The owner did not approve this action. It was NOT performed."); }
@@ -47,6 +51,8 @@ async function youtube(s: Services, path: string, params: Record<string, string>
   if (!res.ok) throw new Error(`YouTube API error ${res.status}: ${body?.error?.message ?? "unknown"}`);
   return body;
 }
+
+let operating = false;
 
 export const TOOLS: ToolDef<any>[] = [
   // --- memory -------------------------------------------------------------
@@ -239,6 +245,25 @@ export const TOOLS: ToolDef<any>[] = [
     description: "Set the Mac's output volume, 0 to 100. For «louder» or «quieter» without a number choose a sensible level.",
     input: z.object({ percent: z.number().min(0).max(100) }),
     async run(i, _c, s) { await s.computer.volume(i.percent); return { volume: i.percent }; },
+  }),
+
+  tool({
+    name: "quit_app",
+    description: "Quit an application on the owner's Mac politely; it may still ask the owner to save.",
+    input: z.object({ name: z.string().min(1).max(60) }),
+    async run(i, _c, s) { await s.mac.quit(i.name); return { asked_to_quit: i.name }; },
+  }),
+  tool({
+    name: "operate_mac",
+    description: "Carry out a multi-step task on the owner's Mac by looking at the screen and using mouse and keyboard, in any application or site: write a message in Telegram or WhatsApp, fill in a form, play a song, find something on a site, read what is on the screen. Slow (often a minute or more) and costs more, so use a direct tool when one is enough. It asks the owner by itself before sending, buying, deleting or posting. Only one task at a time.",
+    input: z.object({ task: z.string().min(5).max(4000).describe("Complete instructions: the goal, application or site, exact names and texts, and what counts as done. The operator does not see this conversation.") }),
+    async run(i, ctx, s) {
+      if (!s.mac.available) throw new Error("This works only when JARVIS runs on the owner's Mac.");
+      if (!s.settings.get().screenControl) throw new Error("Screen control is switched off. The owner can turn it on in Settings (Танзимот → Идораи Mac).");
+      if (operating) throw new Error("Another screen task is still running.");
+      operating = true;
+      try { return { report: await operate(i.task, s.claude(), s, ctx) }; } finally { operating = false; }
+    },
   }),
 
   // --- outside world ------------------------------------------------------
