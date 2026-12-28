@@ -20,4 +20,9 @@ for (const [name, label] of [["anthropic", "Claude"], ["elevenlabs", "ElevenLabs
 }
 if (!config.publicUrl) console.log("  Browsers allow the microphone only on localhost or HTTPS. For phones set JARVIS_PUBLIC_URL (see README).");
 
-for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => void app.close().then(() => process.exit(0)));
+for (const sig of ["SIGINT", "SIGTERM"] as const) process.once(sig, () => {
+  setTimeout(() => process.exit(0), 3000).unref(); // an open connection must not keep the old copy alive
+  void app.close().then(() => process.exit(0), () => process.exit(0));
+});
+// One failed background job (a full disk, a lost network) must not take the assistant down.
+process.on("unhandledRejection", (e) => console.error("[background]", e));

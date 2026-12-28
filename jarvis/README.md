@@ -40,7 +40,7 @@ docker compose -f deploy/docker-compose.yml logs jarvis   # код запуск�
 
 ### Одним щелчком на Mac
 
-`TajJarvis.command` обновляет программу, закрывает прежнюю копию, запускает новую и открывает страницу. Поместить на рабочий стол:
+`TajJarvis.command` обновляет программу, закрывает прежнюю копию, запускает новую и открывает страницу. Окно после этого можно закрыть: программа работает дальше и сама перезапускается после сбоя (журнал: `data/server.log`). Выключить: `./TajJarvis.command stop`. Поместить на рабочий стол:
 
 ```
 ln -sf ~/tajjarvis/jarvis/TajJarvis.command ~/Desktop/TajJarvis.command

@@ -57,7 +57,11 @@ export class Scheduler {
   /** `broadcast` returns the number of open clients that received the reminder. */
   constructor(private db: Db, private settings: SettingsStore, private push: Pick<Push, "send">, private broadcast: (m: { type: "reminder"; id: number; text: string; due_at: string }) => number) {}
 
-  start(): void { this.timer = setInterval(() => void this.tick(), 10_000); void this.tick(); }
+  start(): void {
+    const tick = () => void this.tick().catch((e) => console.error("[scheduler]", e));
+    this.timer = setInterval(tick, 10_000);
+    tick();
+  }
   stop(): void { if (this.timer) clearInterval(this.timer); }
 
   async tick(at = new Date()): Promise<void> {
