@@ -1,19 +1,20 @@
-import "@fontsource-variable/onest/index.css";
-import "@fontsource-variable/tektur/index.css";
+import "@fontsource-variable/geologica/shrp.css";
 import "./styles.css";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Attachment, type Msg, type Settings, api } from "./api";
-import { type Key, errText, formatDate, setUi, setZone, t, toolText } from "./i18n";
+import { type Key, errText, formatDate, localHour, setUi, setZone, t, toolText } from "./i18n";
 import { Live, type State } from "./live";
-import { Orb } from "./Orb";
+import { Cloth } from "./Cloth";
 import { Documents, History, Memory, Plan, PlanList, Services, SettingsPanel } from "./panels";
-import { Icon, Markdown, say } from "./ui";
+import { Icon, Markdown, applyLook, say } from "./ui";
 
 const VIEWS = ["chat", "history", "plan", "documents", "memory", "services", "settings"] as const;
 type View = (typeof VIEWS)[number];
 let seq = 0;
 const key = () => `m${++seq}`;
+
+const SILENT = { levels: () => ({ level: 0, spectrum: new Uint8Array(128) }) };
 
 function Gate({ initialized, onIn }: { initialized: boolean; onIn(): void }) {
   const [err, setErr] = useState("");
@@ -23,8 +24,8 @@ function Gate({ initialized, onIn }: { initialized: boolean; onIn(): void }) {
     api("POST", initialized ? "/api/login" : "/api/setup", { password: f.get("password"), ...(initialized ? {} : { token: f.get("token") }) }).then(onIn, (x) => setErr(say(x)));
   };
   return (
-    <main className="gate"><form onSubmit={submit}>
-      <img src="/icon.svg" width={72} height={72} alt="" /><h1>TajJarvis</h1><p className="lead">{initialized ? t("loginHint") : t("setupHint")}</p>
+    <main className="gate"><div className="weave"><Cloth live={SILENT} state="idle" offline={false} /></div><form onSubmit={submit}>
+      <h1>TajJarvis</h1><p className="lead">{initialized ? t("loginHint") : t("setupHint")}</p>
       {!initialized && <label className="field"><span>{t("setupCode")}</span><input name="token" required autoComplete="off" autoFocus /></label>}
       <label className="field"><span>{initialized ? t("password") : t("newPassword")}</span><input name="password" type="password" required minLength={initialized ? 1 : 10} autoComplete={initialized ? "current-password" : "new-password"} autoFocus={initialized} /></label>
       {err && <p className="error" role="alert">{err}</p>}<button className="primary">{initialized ? t("login") : t("start")}</button>
@@ -36,7 +37,7 @@ function Message({ m, onFix }: { m: Msg; onFix(heard: string, meant: string): vo
   const [edit, setEdit] = useState(false);
   return (
     <div className={`msg ${m.role}`}>
-      {!!m.attachments?.length && <div className="atts">{m.attachments.map((a) => a.kind === "image" ? <img key={a.id} src={`/api/files/${a.id}`} alt={a.name} loading="lazy" /> : <span key={a.id} className="chip"><Icon name="clip" size={14} /> {a.name}</span>)}</div>}
+      {!!m.attachments?.length && <div className="atts">{m.attachments.map((a) => a.kind === "image" ? <img key={a.id} src={`/api/files/${a.id}`} alt={a.name} loading="lazy" /> : <span key={a.id} className="chip">{a.name}</span>)}</div>}
       {!!m.tools?.length && <div className="tools">{m.tools.map((x, i) => <span key={i} className={`chip ${x.state}`}>{toolText(x.name)}</span>)}</div>}
       {m.text && (m.role === "user" ? <p>{m.text}</p> : <Markdown text={m.text} />)}
       {m.role === "user" && m.channel === "voice" && !edit && <button className="quiet fix" onClick={() => setEdit(true)}>{t("fix")}</button>}
@@ -82,6 +83,7 @@ function App() {
   const [files, setFiles] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState(0);
   const [aloud, setAloud] = useState(false);
+  const [menu, setMenu] = useState(false);
   const feed = useRef<HTMLDivElement>(null), picker = useRef<HTMLInputElement>(null), box = useRef<HTMLTextAreaElement>(null);
   const live = useRef<Live>(null!);
 
@@ -141,8 +143,9 @@ function App() {
     try { await live.current.micOn(!!settings?.wakeWord); } catch (e: any) { setError({ code: e.code, text: errText(e.code ?? "", e.message) }); }
   };
   const orbTap = () => { live.current.unlock(); if (busy) { live.current.stopPlayback(); live.current.send({ type: "interrupt" }); } else void toggleMic(); };
-  const submit = () => {
-    const x = text.trim();
+  const go = (v: View) => { setMenu(false); setView(v); };
+  const submit = (said = text) => {
+    const x = said.trim();
     if ((!x && !files.length) || uploading) return;
     live.current.unlock();
     setError(null);
@@ -172,43 +175,50 @@ function App() {
   if (!settings) return error ? <main className="gate"><p className="error">{error.text}</p></main> : null;
 
   const label = !online ? t("offline") : t(shown);
-  const talking = msgs.length > 0;
+  const chat = view === "chat", talking = msgs.length > 0;
+  const hour = localHour();
+  const hello = hour < 4 ? t("hello") : hour < 11 ? t("morning") : hour < 17 ? t("day") : t("evening");
+  const nav = VIEWS.map((v) => <button key={v} className={view === v ? "on" : ""} aria-current={view === v ? "page" : undefined} onClick={() => go(v)}>{t(v as Key)}</button>);
   return (
-    <div className="app" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files.length) void attach(e.dataTransfer.files); }}>
-      <nav aria-label="TajJarvis">
-        <span className="brand">TajJarvis</span>
-        {VIEWS.map((v) => <button key={v} className={view === v ? "on" : ""} aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}><Icon name={v} /><span>{t(v as Key)}</span></button>)}
-      </nav>
-      <main className={view === "chat" ? `chat ${talking ? "talking" : ""} ${mic || playing ? "voice" : ""}` : "side"}>
-        {view === "chat" ? <>
-          <div className="stage">
-            <button className="orb" onClick={orbTap} aria-label={busy ? t("tapToStop") : mic ? t("micOff") : t("tapToTalk")}><Orb live={live.current} state={shown} offline={!online} /></button>
-            <div className="readout"><strong role="status" className={shown}>{label}</strong>{!talking && <span>{busy ? t("tapToStop") : mic ? heard : t("tapToTalk")}</span>}</div>
-            {talking && <button className="quiet new" onClick={() => void open(null)}><Icon name="plus" size={18} /> {t("newChat")}</button>}
-          </div>
-          {talking && <div className="feed" ref={feed}>{msgs.map((m) => <Message key={m.key} m={m} onFix={fix} />)}{heard && <div className="msg user hearing"><p>{heard}</p></div>}</div>}
+    <div className={`app ${chat ? (talking ? "talking" : "home") : "reading"}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files.length) void attach(e.dataTransfer.files); }}>
+      <section className="weave">
+        <button className="cloth" onClick={chat ? orbTap : () => go("chat")} aria-label={!chat ? t("chat") : busy ? t("tapToStop") : mic ? t("micOff") : t("tapToTalk")}><Cloth live={live.current} state={shown} offline={!online} /></button>
+        <div className="tag"><strong role="status">{label}</strong><span>{heard || (busy ? t("tapToStop") : mic ? t("micOff") : t("tapToTalk"))}</span></div>
+      </section>
+      <div className="desk">
+        <header className="top">
+          <button className="brand" onClick={() => go("chat")}>TajJarvis</button>
+          <nav className="words" aria-label={t("menu")}>{nav}</nav>
+          <button className="quiet burger" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? t("close") : t("menu")}</button>
+        </header>
+        {menu && <nav className="sheet" aria-label={t("menu")}>{nav}</nav>}
+        {chat ? <>
+          {talking ? <div className="feed" ref={feed}>{msgs.map((m) => <Message key={m.key} m={m} onFix={fix} />)}{heard && <div className="msg user hearing"><p>{heard}</p></div>}</div>
+            : <div className="welcome"><h1>{hello}{settings.ownerName ? `, ${settings.ownerName}` : ""}</h1>
+              <PlanList version={version} compact quiet />
+              <div className="group"><h2>{t("trySaying")}</h2><ul className="says">{(["ex1", "ex2", "ex3", "ex4"] as const).map((k) => <li key={k}><button onClick={() => submit(t(k))}>{t(k)}</button></li>)}</ul></div></div>}
           <div className="dock">
-            {due.map((r) => <div key={r.id} className="notice remind" role="alert"><Icon name="bell" /><span><b>{r.text}</b><small>{r.missed ? `${t("missed")}: ` : ""}{formatDate(r.due_at, true)}</small></span><button className="quiet" onClick={() => setDue((l) => l.filter((x) => x.id !== r.id))}><Icon name="check" /><span className="sr">{t("close")}</span></button></div>)}
-            {ask && <div className="notice ask" role="alertdialog" aria-label={t("needsApproval")}><span><small>{t("needsApproval")} · {ask.tool}</small><b>{ask.title}</b><details><summary>{t("details")}</summary><pre>{ask.detail}</pre></details></span>
-              <div className="bar"><button className="amber" onClick={() => live.current.send({ type: "confirm", id: ask.id, approve: true })}>{t("approve")}</button><button className="quiet" onClick={() => live.current.send({ type: "confirm", id: ask.id, approve: false })}>{t("decline")}</button></div></div>}
-            {error && <div className="notice bad" role="alert"><span>{error.text}</span>{/no_|bad_/.test(error.code) && !/password/.test(error.code) && <button onClick={() => { setError(null); setView("services"); }}>{t("openServices")}</button>}<button className="quiet" onClick={() => setError(null)}><Icon name="close" size={18} /><span className="sr">{t("close")}</span></button></div>}
-            {(files.length > 0 || uploading > 0) && <div className="atts">{files.map((f) => <span key={f.id} className="chip"><Icon name="clip" size={14} /> {f.name}<button onClick={() => setFiles((l) => l.filter((x) => x.id !== f.id))}><Icon name="close" size={14} /><span className="sr">{t("delete")}</span></button></span>)}{uploading > 0 && <span className="chip start">{t("uploading")}</span>}</div>}
+            {due.map((r) => <div key={r.id} className="notice remind" role="alert"><span><b>{r.text}</b><small>{r.missed ? `${t("missed")}: ` : ""}{formatDate(r.due_at, true)}</small></span><button className="quiet" onClick={() => setDue((l) => l.filter((x) => x.id !== r.id))}>{t("close")}</button></div>)}
+            {ask && <div className="notice ask" role="alertdialog" aria-label={t("needsApproval")}><span><small>{t("needsApproval")}</small><b>{ask.title}</b><details><summary>{t("details")}</summary><pre>{ask.detail}</pre></details></span>
+              <div className="bar"><button className="solid" onClick={() => live.current.send({ type: "confirm", id: ask.id, approve: true })}>{t("approve")}</button><button className="quiet" onClick={() => live.current.send({ type: "confirm", id: ask.id, approve: false })}>{t("decline")}</button></div></div>}
+            {error && <div className="notice bad" role="alert"><span>{error.text}</span>{/no_|bad_/.test(error.code) && !/password/.test(error.code) && <button onClick={() => { setError(null); go("services"); }}>{t("openServices")}</button>}<button className="quiet" onClick={() => setError(null)}>{t("close")}</button></div>}
+            {(files.length > 0 || uploading > 0) && <div className="atts">{files.map((f) => <span key={f.id} className="chip">{f.name}<button onClick={() => setFiles((l) => l.filter((x) => x.id !== f.id))}><Icon name="close" size={14} /><span className="sr">{t("delete")}</span></button></span>)}{uploading > 0 && <span className="chip start">{t("uploading")}</span>}</div>}
             <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-              <button type="button" className="quiet" aria-label={t("attach")} onClick={() => picker.current?.click()}><Icon name="clip" /></button>
+              <button type="button" className="quiet" aria-label={t("attach")} title={t("attach")} onClick={() => picker.current?.click()}><Icon name="clip" /></button>
               <input ref={picker} type="file" hidden multiple accept="image/*,video/*,audio/*,.pdf,.docx,.txt,.md,.csv,.json,.srt" onChange={(e) => { if (e.target.files) void attach(e.target.files); e.target.value = ""; }} />
               <textarea ref={box} rows={1} value={text} placeholder={t("placeholder")} aria-label={t("placeholder")} onChange={(e) => setText(e.target.value)} onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void attach(e.clipboardData.files); } }}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover:hover)").matches) { e.preventDefault(); submit(); } }} />
               <button type="button" className={`quiet ${aloud ? "lit" : ""}`} aria-pressed={aloud} aria-label={t("readAloud")} title={t("readAloud")} onClick={() => { live.current.unlock(); setAloud(!aloud); }}><Icon name="sound" /></button>
+              {talking && <button type="button" className="quiet" aria-label={t("newChat")} title={t("newChat")} onClick={() => void open(null)}><Icon name="plus" /></button>}
               {text.trim() || files.length ? <button className="primary round" aria-label={t("send")}><Icon name="send" /></button>
                 : busy ? <button type="button" className="primary round" aria-label={t("tapToStop")} onClick={orbTap}><Icon name="stop" /></button>
                 : <button type="button" className={`round ${mic ? "live" : "primary"}`} aria-label={mic ? t("micOff") : t("micOn")} aria-pressed={mic} onClick={() => void toggleMic()}><Icon name="mic" /></button>}
             </form>
           </div>
-        </> : view === "history" ? <History open={(id) => void open(id)} current={conv} onDeleted={(id) => { if (id === conv) { void open(null); setView("history"); } }} />
+        </> : <main className="side">{view === "history" ? <History open={(id) => void open(id)} current={conv} onDeleted={(id) => { if (id === conv) { void open(null); setView("history"); } }} />
           : view === "plan" ? <Plan version={version} /> : view === "documents" ? <Documents version={version} /> : view === "memory" ? <Memory version={version} />
-          : view === "services" ? <Services /> : <SettingsPanel live={live.current} settings={settings} change={change} />}
-      </main>
-      <aside><h2>{t("plan")}</h2><PlanList version={version} compact /></aside>
+          : view === "services" ? <Services /> : <SettingsPanel live={live.current} settings={settings} change={change} />}</main>}
+      </div>
     </div>
   );
 }
@@ -223,4 +233,5 @@ function Root() {
   return st.authenticated ? <App /> : <Gate initialized={st.initialized} onIn={load} />;
 }
 
+applyLook();
 createRoot(document.getElementById("root")!).render(<Root />);

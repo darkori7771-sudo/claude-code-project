@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type ServicesInfo, type Settings, api } from "./api";
 import { type Key, formatDate, localDay, setUi, t } from "./i18n";
 import type { Live } from "./live";
-import { Choice, DeleteButton, Field, Icon, Markdown, Page, Toggle, say, useLoad } from "./ui";
+import { Choice, DeleteButton, Field, Icon, type Look, Markdown, Page, Toggle, applyLook, getLook, say, useLoad } from "./ui";
 
 export function History({ open, current, onDeleted }: { open(id: string): void; current: string | null; onDeleted(id: string): void }) {
   const [q, setQ] = useState("");
@@ -21,12 +21,12 @@ export function History({ open, current, onDeleted }: { open(id: string): void; 
   );
 }
 
-export function PlanList({ version, compact }: { version: number; compact?: boolean }) {
+export function PlanList({ version, compact, quiet }: { version: number; compact?: boolean; quiet?: boolean }) {
   const { data, error, reload } = useLoad(() => api<{ tasks: any[]; reminders: any[] }>("GET", "/api/plan"), [version]);
   if (error) return <p className="error">{error}</p>;
   if (!data) return null;
   const pending = data.reminders.filter((r) => r.status === "pending");
-  if (!data.tasks.length && !pending.length) return <p className="empty">{t("noPlan")}</p>;
+  if (!data.tasks.length && !pending.length) return quiet ? null : <p className="empty">{t("noPlan")}</p>;
   const today = localDay();
   const days = [...new Set(data.tasks.map((x) => x.day as string | null))];
   return (
@@ -207,6 +207,7 @@ export function SettingsPanel({ live, settings, change }: { live: Live; settings
   const [pw, setPw] = useState("");
   const [note, setNote] = useState("");
   const [mac, setMac] = useState(false);
+  const [look, setLook] = useState<Look>(getLook());
   const [perm, checkMac] = useCheck("mac");
   useEffect(() => { api<ServicesInfo>("GET", "/api/services").then((x) => setMac(x.mac.available), () => {}); }, []);
   useEffect(() => { api("GET", "/api/voices").then(setVoices, () => {}); }, []);
@@ -233,6 +234,7 @@ export function SettingsPanel({ live, settings, change }: { live: Live; settings
         {perm.state !== "idle" && <><Status c={perm} ready idle="" />{perm.state === "bad" && <p className="lead">{t("permHint")}</p>}</>}
       </div></div>}
       <div className="group"><h2>{t("language")}</h2><div className="stack">
+        <Choice label={t("look")} value={look} options={[["auto", t("lookAuto")], ["day", t("lookDay")], ["night", t("lookNight")]]} onChange={(v) => { setLook(v); applyLook(v); }} />
         <Choice label={t("uiLanguage")} value={s.uiLanguage} options={langs} onChange={(v) => { setUi(v); set("uiLanguage")(v); }} />
         <Choice label={t("replyLanguage")} value={s.replyLanguage} options={[...langs, ["auto", t("sameAsMine")]]} onChange={set("replyLanguage")} />
       </div></div>
