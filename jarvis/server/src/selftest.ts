@@ -19,6 +19,7 @@ import { Speech } from "./speech/index.ts";
 import { isPersianScript, matchWake, normalizeTajik, speakable } from "./speech/text.ts";
 import type { SpeechProvider } from "./speech/types.ts";
 import type { Services } from "./tools.ts";
+import { Telegram } from "./telegram.ts";
 import { Vault } from "./vault.ts";
 
 export const SENTENCES = [
@@ -88,7 +89,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const file = path.join(config.dataDir, "jarvis.db");
   const db = new Db(fs.existsSync(file) ? file : ":memory:");
   const settings = new SettingsStore(db);
-  const s: Services = { db, config, settings, memory: new MemoryStore(db), computer: new Computer(false), dictionary: new Dictionary(db), mac: new Mac(false, config.dataDir), claude: () => { throw new Error("not used"); }, vault: new Vault(db, fs.existsSync(file) ? config.dataDir : null, config.masterKey) };
+  const vault = new Vault(db, fs.existsSync(file) ? config.dataDir : null, config.masterKey);
+  const s: Services = { db, config, settings, memory: new MemoryStore(db), computer: new Computer(false), dictionary: new Dictionary(db), mac: new Mac(false, config.dataDir), claude: () => { throw new Error("not used"); }, vault, telegram: new Telegram(db, vault, config) };
   if (arg("voice")) settings.get = ((g) => () => ({ ...g(), voiceId: arg("voice")! }))(settings.get.bind(settings));
   const speech = new Speech(s);
   const out = arg("out");

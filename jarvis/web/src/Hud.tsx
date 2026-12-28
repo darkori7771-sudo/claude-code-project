@@ -37,7 +37,7 @@ export function LeftHud({ online }: { online: boolean }) {
   useEffect(() => {
     void Promise.all([api<ServicesInfo>("GET", "/api/services"), api<{ screenControl: boolean }>("GET", "/api/settings")]).then(([s, st]) => setLinks([
       ["Claude", s.keys.anthropic.configured], ["ElevenLabs", s.keys.elevenlabs.configured], ...(s.mac.available ? [[t("macControl"), st.screenControl] as [string, boolean]] : []),
-      [t("push"), s.push.devices > 0], ...(s.keys.youtube.configured ? [["YouTube", true] as [string, boolean]] : []), ...s.automations.filter((a) => a.enabled).slice(0, 3).map((a) => [a.name, true] as [string, boolean]),
+      [t("push"), s.push.devices > 0], ...(s.keys.telegram.configured ? [["Telegram", true] as [string, boolean]] : []), ...(s.keys.youtube.configured ? [["YouTube", true] as [string, boolean]] : []), ...s.automations.filter((a) => a.enabled).slice(0, 3).map((a) => [a.name, true] as [string, boolean]),
     ]), () => {});
   }, []);
   return (

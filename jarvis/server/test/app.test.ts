@@ -8,18 +8,18 @@ import WebSocket from "ws";
 import { type App, buildApp } from "../src/app.ts";
 import { Computer } from "../src/computer.ts";
 import { Mac } from "../src/mac.ts";
-import { claudeStub, elevenStub, hookStub, type Reply } from "./stubs.ts";
+import { claudeStub, elevenStub, hookStub, telegramStub, type Reply } from "./stubs.ts";
 
 const PASSWORD = "a-long-password";
 const cleanups: (() => unknown)[] = [];
 after(async () => { for (const c of cleanups.reverse()) await c(); });
 
-async function start(script: (b: any, n: number) => Reply, opts: { eleven?: boolean; noKey?: boolean; https?: boolean } = {}) {
+async function start(script: (b: any, n: number) => Reply, opts: { eleven?: boolean; noKey?: boolean; https?: boolean; telegram?: string } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jarvis-test-"));
   const claude = await claudeStub(script);
   const eleven = await elevenStub();
   const env = { ...(opts.noKey ? {} : { ANTHROPIC_API_KEY: "sk-test-claude" }), ...(opts.eleven ? { ELEVENLABS_API_KEY: "el-test-key" } : {}) };
-  const app = await buildApp({ host: "127.0.0.1", port: 0, dataDir: dir, webDir: "/nonexistent", publicUrl: null, masterKey: null, setupToken: "setup", speechUrl: null, elevenBase: eleven.url, elevenWebSocket: !opts.https, anthropicBase: claude.url, youtubeBase: "http://127.0.0.1:1", computerControl: false }, env);
+  const app = await buildApp({ host: "127.0.0.1", port: 0, dataDir: dir, webDir: "/nonexistent", publicUrl: null, masterKey: null, setupToken: "setup", speechUrl: null, elevenBase: eleven.url, elevenWebSocket: !opts.https, anthropicBase: claude.url, youtubeBase: "http://127.0.0.1:1", telegramBase: opts.telegram ?? "http://127.0.0.1:1", computerControl: false }, env);
   const base = await app.server.listen({ host: "127.0.0.1", port: 0 });
   cleanups.push(async () => { await app.close(); claude.close(); eleven.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const setup = await fetch(`${base}/api/setup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "setup", password: PASSWORD }) });
@@ -565,5 +565,69 @@ describe("reminders and files", () => {
     const parts = JSON.parse(app.services.db.get("SELECT parts FROM attachments WHERE id=?", v.body.id)!.parts);
     assert.equal(parts.filter((p: any) => p.t === "image").length, 4);
     assert.match(parts[0].text, /Салом ба ҳама/);
+  });
+});
+
+describe("Telegram through the owner's bot", () => {
+  const TOKEN = "123456:AAtest-token-for-the-stub-only";
+  const added = (id: number, title: string, username?: string, can = true) => ({ my_chat_member: { chat: { id, title, username, type: "channel" }, new_chat_member: { status: "administrator", can_post_messages: can } } });
+  const setup = async (input: object) => {
+    const tg = await telegramStub(TOKEN);
+    cleanups.push(tg.close);
+    const x = await start((b) => b.messages.at(-1).content[0].type === "tool_result" ? { text: "Анҷом." } : { tools: [{ name: "send_telegram", input }] }, { telegram: tg.url });
+    assert.equal((await x.api("PUT", "/api/services/keys/telegram", { value: TOKEN })).status, 200);
+    return { ...x, tg, c: await Client.open(x.base, x.cookie) };
+  };
+  const result = (x: { claude: { requests: any[] } }) => x.claude.requests[1].messages.at(-1).content[0];
+
+  test("finds the channel by itself and posts only after approval", async () => {
+    const x = await setup({ to: "канали ман", text: "Нарх <5 & *нав*_" });
+    assert.deepEqual((await x.api("GET", "/api/telegram")).body, { bot: "@taj_jarvis_bot", chats: [] });
+    x.tg.push(added(-1001, "Канали ман", "kanali_man"));
+    x.tg.push(added(-1002, "Бе ҳуқуқ", undefined, false));
+    assert.deepEqual((await x.api("GET", "/api/telegram")).body.chats.map((c: any) => c.title), ["Канали ман"]);
+    x.c.send({ type: "text", text: "Ба канал навис" });
+    const ask = await x.c.wait((e) => e.type === "confirm");
+    assert.match(ask.title, /Канали ман \(@kanali_man\).*Нарх <5/);
+    assert.equal(x.tg.sent.length, 0);
+    x.c.send({ type: "confirm", id: ask.id, approve: true });
+    await x.c.wait((e) => e.type === "turn_end");
+    assert.deepEqual(x.tg.sent, [{ chat_id: "-1001", text: "Нарх <5 & *нав*_" }]);
+    assert.match(result(x).content, /t\.me\/kanali_man\/1/);
+  });
+
+  test("a refusal, an unknown name and a removed bot send nothing", async () => {
+    const x = await setup({ to: "Канал", text: "Салом" });
+    x.tg.push(added(-1001, "Канал"));
+    x.c.send({ type: "text", text: "Навис" });
+    const ask = await x.c.wait((e) => e.type === "confirm");
+    x.c.send({ type: "confirm", id: ask.id, approve: false });
+    await x.c.wait((e) => e.type === "turn_end");
+    assert.match(result(x).content, /NOT performed/);
+    const y = await setup({ to: "Кана", text: "Салом" });
+    y.tg.push(added(-1001, "Канал"));
+    y.c.send({ type: "text", text: "Навис" });
+    await y.c.wait((e) => e.type === "turn_end");
+    assert.match(result(y).content, /no single chat/);
+    y.tg.push({ my_chat_member: { chat: { id: -1001, title: "Канал", type: "channel" }, new_chat_member: { status: "left" } } });
+    assert.deepEqual((await y.api("GET", "/api/telegram")).body.chats, []);
+    assert.equal(x.tg.sent.length + y.tg.sent.length, 0);
+  });
+
+  test("errors are explained and never show the key", async () => {
+    const x = await setup({});
+    x.tg.push(added(-1009, "Баста"));
+    await x.api("GET", "/api/telegram");
+    const r = await x.api("POST", "/api/telegram/chats/-1009/test");
+    assert.equal(r.status, 400);
+    assert.match(r.body.message, /not a member/);
+    await x.api("PUT", "/api/services/keys/telegram", { value: "999:wrong-key-wrong-key" });
+    const bad = await x.api("POST", "/api/services/check/telegram");
+    assert.deepEqual([bad.body.ok, bad.body.code], [false, "telegram_key"]);
+    assert.equal((await x.api("GET", "/api/telegram")).body.code, "telegram_key");
+    x.tg.close();
+    const down = await x.api("POST", "/api/services/check/telegram");
+    assert.equal(down.body.code, "telegram_net");
+    assert.ok(!JSON.stringify([r, bad, down]).includes("wrong-key"));
   });
 });

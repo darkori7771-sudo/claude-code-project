@@ -1,6 +1,6 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type ServicesInfo, type Settings, api } from "./api";
-import { type Key, formatDate, localDay, setUi, t } from "./i18n";
+import { type Key, errText, formatDate, localDay, setUi, t } from "./i18n";
 import type { Live } from "./live";
 import { Choice, DeleteButton, Field, Icon, Markdown, Page, Toggle, say, useLoad } from "./ui";
 
@@ -111,7 +111,7 @@ function Words() {
 type Check = { state: "idle" | "busy" | "ok" | "bad"; detail?: string };
 function useCheck(name: string): [Check, () => void] {
   const [c, set] = useState<Check>({ state: "idle" });
-  return [c, () => { set({ state: "busy" }); api("POST", `/api/services/check/${name}`).then((r) => set({ state: r.ok ? "ok" : "bad", detail: r.detail }), (e) => set({ state: "bad", detail: say(e) })); }];
+  return [c, () => { set({ state: "busy" }); api("POST", `/api/services/check/${name}`).then((r) => set({ state: r.ok ? "ok" : "bad", detail: r.ok ? r.detail : errText(r.code ?? "", r.detail) }), (e) => set({ state: "bad", detail: say(e) })); }];
 }
 const Status = ({ c, ready, idle }: { c: Check; ready: boolean; idle: string }) => (
   <p className={`status ${c.state === "ok" ? "ok" : c.state === "bad" ? "bad" : ready ? "ready" : ""}`}>
@@ -119,7 +119,7 @@ const Status = ({ c, ready, idle }: { c: Check; ready: boolean; idle: string }) 
   </p>
 );
 
-function KeyCard({ id, title, desc, info, reload }: { id: "anthropic" | "elevenlabs" | "youtube"; title: string; desc: Key; info: ServicesInfo["keys"]["anthropic"]; reload(): void }) {
+function KeyCard({ id, title, desc, info, reload, children }: { id: keyof ServicesInfo["keys"]; title: string; desc: Key; info: ServicesInfo["keys"]["anthropic"]; reload(): void; children?: ReactNode }) {
   const [value, setValue] = useState("");
   const [err, setErr] = useState("");
   const [c, check] = useCheck(id);
@@ -130,8 +130,38 @@ function KeyCard({ id, title, desc, info, reload }: { id: "anthropic" | "elevenl
       <Status c={c} ready={info.configured} idle={info.configured ? `${t("connected")} ${info.source === "env" ? `(${t("fromEnv")})` : info.hint}` : t("notConnected")} />
       {info.source !== "env" && <form className="inline" onSubmit={save}><input type="password" autoComplete="off" placeholder={t("key")} aria-label={`${title}: ${t("key")}`} value={value} onChange={(e) => setValue(e.target.value)} /><button disabled={!value}>{t("save")}</button></form>}
       {err && <p className="error">{err}</p>}
+      {children}
       {info.configured && <div className="bar"><button className="quiet" onClick={check}>{t("check")}</button>{info.source === "vault" && <DeleteButton onDelete={() => void api("DELETE", `/api/services/keys/${id}`).then(reload)} />}</div>}
     </div>
+  );
+}
+
+interface Chat { id: string; title: string; username: string | null; kind: "channel" | "group" | "private" }
+/** The bot finds its channels by itself; while there are none, keep looking so the owner sees the channel appear. */
+function TelegramCard({ info, reload }: { info: ServicesInfo["keys"]["telegram"]; reload(): void }) {
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [bot, setBot] = useState("");
+  const [note, setNote] = useState("");
+  const [turn, again] = useState(0);
+  useEffect(() => {
+    if (!info.configured) { setChats([]); setBot(""); setNote(""); return; }
+    let on = true, timer: ReturnType<typeof setTimeout> | undefined;
+    const look = () => api<{ bot: string; chats: Chat[] }>("GET", "/api/telegram").then((r) => {
+      if (!on) return;
+      setBot(r.bot); setChats(r.chats); setNote("");
+      if (!r.chats.length) timer = setTimeout(look, 4000);
+    }, (e) => { if (on) setNote(say(e)); });
+    void look();
+    return () => { on = false; clearTimeout(timer); };
+  }, [info.configured, info.hint, turn]);
+  const test = (c: Chat) => { setNote(""); api("POST", `/api/telegram/chats/${encodeURIComponent(c.id)}/test`).then(() => setNote(`${t("sent")}: ${c.title}`), (e) => setNote(say(e))); };
+  return (
+    <KeyCard id="telegram" title="Telegram" desc="telegramDesc" info={info} reload={() => { reload(); again((n) => n + 1); }}>
+      {!info.configured ? <ol className="steps"><li>{t("tg1")} <a href="https://t.me/BotFather" target="_blank" rel="noreferrer">@BotFather</a></li><li>{t("tg2")}</li><li>{t("tg3")}</li></ol>
+        : bot && !chats.length && <p className="steps">{t("tgAdd").replace("{bot}", bot)} <span className="chip start">{t("tgWait")}</span></p>}
+      {chats.length > 0 && <ul className="rows">{chats.map((c) => <li key={c.id}><div className="row-main"><b>{c.title}</b>{c.username && <small>@{c.username}</small>}</div><button className="quiet" onClick={() => test(c)}>{t("tgTest")}</button><DeleteButton onDelete={() => void api("DELETE", `/api/telegram/chats/${encodeURIComponent(c.id)}`).then(() => again((n) => n + 1))} /></li>)}</ul>}
+      {note && <p className="lead" role="status">{note}</p>}
+    </KeyCard>
   );
 }
 
@@ -178,11 +208,12 @@ export function Services() {
         <div className="cards">
           <KeyCard id="anthropic" title="Claude" desc="claudeDesc" info={data.keys.anthropic} reload={reload} />
           <KeyCard id="elevenlabs" title="ElevenLabs" desc="elevenDesc" info={data.keys.elevenlabs} reload={reload} />
+          <TelegramCard info={data.keys.telegram} reload={reload} />
           <div className="card"><h3>{t("local")}</h3><p>{t("localDesc")}</p><Status c={local} ready={data.localSpeech.configured} idle={data.localSpeech.configured ? "JARVIS_SPEECH_URL" : t("localOff")} />{data.localSpeech.configured && <div className="bar"><button className="quiet" onClick={checkLocal}>{t("check")}</button></div>}</div>
           <PushCard info={data.push} reload={reload} />
           <KeyCard id="youtube" title="YouTube" desc="youtubeDesc" info={data.keys.youtube} reload={reload} />
         </div>
-        <div className="group"><h2>{t("automations")}</h2><p className="lead">{t("autoHint")}</p>
+        <details className="group" open={data.automations.length > 0}><summary>{t("automations")}</summary><p className="lead">{t("autoHint")}</p>
           <ul className="rows">{data.automations.map((a) => (
             <li key={a.id} className="auto"><div className="row-main"><b>{a.name}</b><small>{a.description}</small><Toggle label={t("askFirst")} value={a.needs_confirm} onChange={(v) => void api("PATCH", `/api/automations/${a.id}`, { needs_confirm: v }).then(reload)} /></div>
               <DeleteButton onDelete={() => void api("DELETE", `/api/automations/${a.id}`).then(reload)} /></li>))}</ul>
@@ -194,7 +225,7 @@ export function Services() {
             <label className="toggle"><span>{t("askFirst")}</span><input type="checkbox" role="switch" name="confirm" defaultChecked /></label>
             {err && <p className="error">{err}</p>}
             <button>{t("add")}</button>
-          </form></div>
+          </form></details>
       </>}
     </Page>
   );

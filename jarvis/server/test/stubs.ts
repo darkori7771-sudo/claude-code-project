@@ -148,3 +148,25 @@ export async function hookStub(status = 200) {
   });
   return { url: await listen(server), calls, close: () => { server.closeAllConnections(); server.close(); } };
 }
+
+/** Shapes follow core.telegram.org/bots/api: getMe, getUpdates (offset confirms), sendMessage. */
+export async function telegramStub(token: string) {
+  let updates: any[] = [], next = 100;
+  const sent: { chat_id: string; text: string }[] = [];
+  const server = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const c of req) raw += c;
+    const p = JSON.parse(raw || "{}"), method = req.url!.split("/").at(-1);
+    const answer = (status: number, body: object) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+    if (!req.url!.startsWith(`/bot${token}/`)) return answer(401, { ok: false, error_code: 401, description: "Unauthorized" });
+    if (method === "getMe") return answer(200, { ok: true, result: { id: 1, is_bot: true, first_name: "Jarvis", username: "taj_jarvis_bot" } });
+    if (method === "getUpdates") { updates = updates.filter((u) => u.update_id >= p.offset); return answer(200, { ok: true, result: updates }); }
+    if (method === "sendMessage") {
+      if (p.chat_id === "-1009") return answer(403, { ok: false, error_code: 403, description: "Forbidden: bot is not a member of the channel chat" });
+      sent.push(p);
+      return answer(200, { ok: true, result: { message_id: sent.length } });
+    }
+    answer(404, { ok: false, error_code: 404, description: "Not Found" });
+  });
+  return { url: await listen(server), sent, push: (u: object) => updates.push({ update_id: next++, ...u }), close: () => { server.closeAllConnections(); server.close(); } };
+}

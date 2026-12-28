@@ -23,7 +23,7 @@ export interface Attachment { id: string; name: string; kind: string }
 export interface Msg { key: string; role: "user" | "assistant"; text: string; attachments?: Attachment[]; sources?: { url: string; title: string }[]; tools?: { name: string; state: string }[]; interrupted?: boolean; live?: boolean; channel?: "voice" | "text"; note?: string }
 export interface KeyInfo { configured: boolean; source: "env" | "vault" | null; hint: string | null }
 export interface ServicesInfo {
-  keys: Record<"anthropic" | "elevenlabs" | "youtube", KeyInfo>; localSpeech: { configured: boolean }; mac: { available: boolean };
+  keys: Record<"anthropic" | "elevenlabs" | "youtube" | "telegram", KeyInfo>; localSpeech: { configured: boolean }; mac: { available: boolean };
   push: { publicKey: string; devices: number; secureOrigin: boolean };
   automations: { id: number; name: string; description: string; url: string; needs_confirm: boolean; enabled: boolean; has_auth: boolean }[];
 }

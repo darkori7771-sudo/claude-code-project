@@ -31,6 +31,7 @@ export interface Config {
   elevenWebSocket: boolean;
   anthropicBase: string | undefined;
   youtubeBase: string;
+  telegramBase: string;
   /** Lets JARVIS open sites, apps and folders on the Mac it runs on. */
   computerControl: boolean;
 }
@@ -50,6 +51,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     elevenWebSocket: env.JARVIS_ELEVEN_WEBSOCKET === "1",
     anthropicBase: env.JARVIS_ANTHROPIC_BASE || undefined,
     computerControl: process.platform === "darwin" && env.JARVIS_COMPUTER_CONTROL !== "0",
+    telegramBase: (env.JARVIS_TELEGRAM_BASE ?? "https://api.telegram.org").replace(/\/$/, ""),
     youtubeBase: (env.JARVIS_YOUTUBE_BASE ?? "https://www.googleapis.com/youtube/v3").replace(/\/$/, ""),
   };
 }

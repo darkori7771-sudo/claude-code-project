@@ -22,6 +22,7 @@ import { Session } from "./session.ts";
 import { SettingsStore } from "./settings.ts";
 import { resample, synthesize } from "./selftest.ts";
 import { Speech } from "./speech/index.ts";
+import { Telegram, TelegramError } from "./telegram.ts";
 import { vitals } from "./system.ts";
 import type { Automation, Services } from "./tools.ts";
 import { SECRET_ENV, Vault, isSecretName } from "./vault.ts";
@@ -44,7 +45,7 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
   const vault = new Vault(db, config.dataDir, config.masterKey, env);
   const settings = new SettingsStore(db);
   const memory = new MemoryStore(db);
-  const services: Services = { db, vault, config, settings, memory, computer: new Computer(config.computerControl), dictionary: new Dictionary(db), mac: new Mac(config.computerControl, config.dataDir), claude: () => agent.client() };
+  const services: Services = { db, vault, config, settings, memory, computer: new Computer(config.computerControl), dictionary: new Dictionary(db), mac: new Mac(config.computerControl, config.dataDir), telegram: new Telegram(db, vault, config), claude: () => agent.client() };
   const speech = new Speech(services);
   const files = new AttachmentStore(db, config.dataDir, speech.transcribe);
   const agent = new Agent(services, files);
@@ -70,7 +71,7 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
 
   app.setErrorHandler((e, _req, reply) => {
     if (e instanceof z.ZodError) return reply.code(400).send({ code: "invalid", message: z.prettifyError(e) });
-    if (e instanceof UserError) return reply.code(400).send({ code: e.code, message: e.message });
+    if (e instanceof UserError || e instanceof TelegramError) return reply.code(400).send({ code: e.code, message: e.message });
     const status = (e as { statusCode?: number }).statusCode ?? 500;
     if (status >= 500) console.error("[http]", e);
     return reply.code(status).send({ code: status === 429 ? "too_many_attempts" : status === 413 ? "file_too_large" : "internal", message: status < 500 ? (e as Error).message : "Internal error" });
@@ -130,11 +131,13 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
     if (!isSecretName(name)) throw new UserError("invalid", "unknown service");
     const { value } = z.object({ value: z.string().trim().min(8).max(500).regex(/^[\x21-\x7e]+$/, "the key has unexpected characters") }).parse(req.body);
     vault.set(name, value);
+    if (name === "telegram") services.telegram.reset();
     return vault.describe(name);
   });
   app.delete("/api/services/keys/:name", async (req) => {
     const { name } = req.params as { name: string };
     if (isSecretName(name)) vault.delete(name);
+    if (name === "telegram") services.telegram.reset();
     return { ok: true };
   });
   /** A real request to the service. Never reports success without one. */
@@ -164,6 +167,7 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
         const h = await l.health();
         return { ok: true, detail: `${h.stt} / ${h.tts}` };
       }
+      if (name === "telegram") return { ok: true, detail: await services.telegram.name() };
       if (name === "youtube") {
         const key = vault.get("youtube");
         if (!key) throw new UserError("no_youtube_key", "YouTube API key is not configured");
@@ -173,8 +177,15 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
       }
       throw new UserError("invalid", "unknown service");
     } catch (e) {
-      return { ok: false, detail: (e as Error).message.slice(0, 300) };
+      return { ok: false, code: (e as { code?: string }).code, detail: (e as Error).message.slice(0, 300) };
     }
+  });
+  app.get("/api/telegram", async () => ({ bot: await services.telegram.name(), chats: await services.telegram.discover() }));
+  app.delete("/api/telegram/chats/:id", async (req) => { services.telegram.forget((req.params as { id: string }).id); return { ok: true }; });
+  app.post("/api/telegram/chats/:id/test", async (req) => {
+    const chat = services.telegram.chats().find((c) => c.id === (req.params as { id: string }).id);
+    if (!chat) throw new UserError("not_found", "Unknown chat");
+    return services.telegram.send(chat, "TajJarvis пайваст шуд ✅");
   });
   app.get("/api/system", async () => vitals());
   app.get("/api/voices", async () => (await speech.eleven()?.voices()) ?? []);

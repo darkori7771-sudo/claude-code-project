@@ -9,6 +9,7 @@ export const SECRET_ENV = {
   anthropic: "ANTHROPIC_API_KEY",
   elevenlabs: "ELEVENLABS_API_KEY",
   youtube: "YOUTUBE_API_KEY",
+  telegram: "TELEGRAM_BOT_TOKEN",
 } as const;
 export type SecretName = keyof typeof SECRET_ENV;
 export const isSecretName = (s: string): s is SecretName => Object.hasOwn(SECRET_ENV, s);

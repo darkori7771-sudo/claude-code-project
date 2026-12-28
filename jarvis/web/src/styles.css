@@ -74,3 +74,4 @@ a { color: var(--ice); text-underline-offset: 3px; } small, time { color: var(--
   .inline { flex-wrap: wrap; } .inline input { flex: 1 1 100%; order: -1; } .gate form { margin: 0 auto; align-self: end; padding-bottom: 9dvh; } .gate h1 { font-size: 38px; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+.steps { padding: 0; margin: 0; list-style-position: inside; display: grid; gap: 6px; color: #dcefff; } .card .steps { color: #dcefff; } .steps .chip { margin-left: 6px; } details.group > summary { color: var(--ice2); cursor: pointer; min-height: 44px; display: flex; align-items: center; } details.group[open] > summary { color: var(--ice); }

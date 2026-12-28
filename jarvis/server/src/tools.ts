@@ -9,6 +9,7 @@ import type { Dictionary } from "./dictionary.ts";
 import { now } from "./db.ts";
 import { CATEGORIES, type MemoryStore } from "./memory.ts";
 import type { SettingsStore } from "./settings.ts";
+import { type Telegram, findChat } from "./telegram.ts";
 import { REPEATS, fromLocal, toLocal } from "./time.ts";
 import type { Vault } from "./vault.ts";
 
@@ -21,7 +22,7 @@ export interface ToolContext {
   /** Short notes on what a long task is doing. */
   progress?(text: string): void;
 }
-export interface Services { db: Db; vault: Vault; config: Config; settings: SettingsStore; memory: MemoryStore; computer: Computer; dictionary: Dictionary; mac: Mac; claude(): Anthropic }
+export interface Services { db: Db; vault: Vault; config: Config; settings: SettingsStore; memory: MemoryStore; computer: Computer; dictionary: Dictionary; mac: Mac; telegram: Telegram; claude(): Anthropic }
 
 export class Declined extends Error {
   constructor() { super("The owner did not approve this action. It was NOT performed."); }
@@ -267,6 +268,26 @@ export const TOOLS: ToolDef<any>[] = [
   }),
 
   // --- outside world ------------------------------------------------------
+  tool({
+    name: "send_telegram",
+    description: "Post a message to a Telegram channel, group or person through the owner's bot. It appears under the bot's or the channel's name, not the owner's. The bot can write only where it was added, or to people who wrote to it first. Omit `to` to get the list of available chats without sending. To write to one of the owner's contacts from the owner personally, use operate_mac. The app asks the owner before sending.",
+    input: z.object({
+      to: z.string().max(200).optional().describe("Chat title, @name or id, exactly as in the list"),
+      text: z.string().trim().max(4096).optional().describe("The finished message, plain text without markup"),
+    }),
+    async run(i, ctx, s) {
+      const show = (l: ReturnType<Telegram["chats"]>) => l.map(({ id, title, username, kind }) => ({ id, title, username, kind }));
+      const chats = await s.telegram.discover(ctx.signal);
+      if (!chats.length) return "Nothing was sent. The bot has no chats yet: the owner has to add it to a channel as an administrator, or write to it.";
+      if (!i.to) return { sent: false, chats: show(chats) };
+      const chat = findChat(chats, i.to);
+      if (!chat) throw new Error(`Nothing was sent: no single chat is called "${i.to}". Available: ${JSON.stringify(show(chats))}`);
+      if (!i.text) throw new Error("Nothing was sent: the text is empty.");
+      const where = `${chat.title}${chat.username ? ` (@${chat.username})` : ""}`;
+      if (!(await ctx.confirm({ tool: "Telegram", title: `Telegram → ${where}: «${i.text.length > 280 ? `${i.text.slice(0, 280)}…` : i.text}»`, detail: i.text }))) throw new Declined();
+      return { sent: true, to: where, ...(await s.telegram.send(chat, i.text, ctx.signal)) };
+    },
+  }),
   tool({
     name: "list_automations",
     description: "List the n8n automations the owner has connected (messages, calendar, CRM, posting and so on), with what each one does and which data it expects.",
