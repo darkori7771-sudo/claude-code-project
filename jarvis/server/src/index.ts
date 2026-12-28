@@ -4,7 +4,13 @@ import { loadConfig } from "./config.ts";
 const config = loadConfig();
 const app = await buildApp(config);
 app.scheduler.start();
-await app.server.listen({ host: config.host, port: config.port });
+try {
+  await app.server.listen({ host: config.host, port: config.port });
+} catch (e) {
+  if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE") throw e;
+  console.error(`\nПорти ${config.port} банд аст: TajJarvis аллакай дар тирезаи дигар кор мекунад. Он тирезаро пӯшед ва аз нав сар кунед.\nPort ${config.port} is in use: TajJarvis is probably already running in another window. Close it and start again.\n`);
+  process.exit(1);
+}
 
 const url = config.publicUrl ?? `http://localhost:${config.port}`;
 console.log(`JARVIS is running: ${url}`);
