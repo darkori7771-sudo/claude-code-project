@@ -38,6 +38,17 @@ docker compose -f deploy/docker-compose.yml logs jarvis   # код запуск�
 
 Сертификат получает Caddy. На iPhone: «Поделиться» → «На экран „Домой“», затем включите уведомления в «Хизматҳо». n8n запускается с `--profile n8n`, локальная речь с `--profile speech` и `JARVIS_SPEECH_URL=http://speech:8790`.
 
+## n8n: Telegram и другие сервисы
+
+n8n нужен, только если Джарвис должен действовать в других сервисах без экрана компьютера: писать в канал, вносить строки в таблицу. Готовый сценарий для Telegram лежит в `deploy/n8n/telegram.json`.
+
+```
+npx n8n import:workflow --input=deploy/n8n/telegram.json
+N8N_LISTEN_ADDRESS=127.0.0.1 npx n8n start
+```
+
+Откройте http://localhost:5678, в узле Telegram укажите токен бота и канал, нажмите Publish. Затем в «Хизматҳо» добавьте webhook `http://127.0.0.1:5678/webhook/tajjarvis-telegram` с описанием «Пишет в мой Telegram-канал. data: {text}». `N8N_LISTEN_ADDRESS` закрывает n8n от других устройств в вашей сети: webhook не требует пароля.
+
 ## Внешний вид
 
 Голограмма в духе J.A.R.V.I.S. из фильмов (`web/src/Core.tsx`, three.js): ядро из трёхсот движущихся дуг внутри приборных колец. Золотой цвет означает, что говорит или думает Джарвис, ледяной, что он слушает владельца; дуги двигает спектр голоса. Оформление собственное, материалы Marvel не используются.
