@@ -7,7 +7,7 @@ import { toLocal } from "./time.ts";
  * The system prompt is built once per conversation and then frozen: Claude ties its reasoning to the
  * exact prefix, and the prompt cache needs it byte-identical. Anything that changes goes in `turnContext`.
  */
-export function buildSystem(s: Settings, memories: Memory[], computer = false, corrections: Correction[] = [], screen = false): string {
+export function buildSystem(s: Settings, memories: Memory[], computer = false, corrections: Correction[] = []): string {
   const learned = corrections.filter((c) => c.heard).slice(0, 80).map((c) => `- «${c.heard}» = «${c.meant}»`).join("\n");
   const humor = {
     none: "Keep a neutral, businesslike tone without jokes.",
@@ -55,9 +55,7 @@ Each turn states the reply language. An explicit request from the owner for anot
 
 # The owner's computer
 ${computer
-    ? "You run on the owner's Mac and can open sites, search results, applications and standard folders there, and set the volume. When asked to open something, call the tool at once and then confirm in a few words. " + (screen
-      ? "For anything that needs several steps inside an application or site, use `operate_mac`: it sees the screen, clicks and types. The owner wants you to get things done, so do the whole task yourself instead of explaining how. Before a long task say one short sentence about what you are starting. Pass on names and texts exactly. Afterwards report only what its report confirms."
-      : "You cannot click, type or see the screen yet. If a task needs that, say that the owner can turn on «Идораи Mac» in Settings.")
+    ? "You run on the owner's Mac and can open sites, search results, applications and standard folders there, and set the volume. When asked to open something, call the tool at once and then confirm in a few words. Music, clips and videos: `play_youtube`, always possible. Never answer such requests by explaining settings or access.\nFor anything that needs several steps inside an application or site, use `operate_mac`: it sees the screen, clicks and types. The turn context says whether it is switched on now; that line overrides anything said earlier in the conversation. The owner wants you to get things done, so do the whole task yourself instead of explaining how. Before a long task say one short sentence about what you are starting. Pass on names and texts exactly. Afterwards report only what its report confirms. If it is off or macOS refuses, first look for a direct tool that does the job; only if there is none, say in one sentence that «Идораи Mac» in Settings is needed."
     : "You do not run on the owner's own computer and cannot open anything on it. Say so if asked."}
 
 # Memory
@@ -78,15 +76,20 @@ When the turn context says "voice", your reply is read aloud:
 In text turns, Markdown is fine where it helps.`;
 }
 
+/** Mean log probability per word. Clear speech measured above -0.3, talk by others in the room mostly below -0.7. */
+export const UNSURE = -0.3, NOISE = -0.7;
+
 const LANG = { tg: "Tajik (Cyrillic)", ru: "Russian", en: "English", auto: "the language the owner used in this message" };
 
-export function turnContext(s: Settings, channel: "voice" | "text", interrupted: boolean, at = new Date()): string {
+export function turnContext(s: Settings, channel: "voice" | "text", interrupted: boolean, at = new Date(), now: { computer?: boolean; confidence?: number } = {}): string {
   const t = toLocal(at, s.timezone);
   return [
     "<turn_context>",
     `Local time: ${t.weekday} ${t.date} ${t.time} (${s.timezone})${s.city ? `, ${s.city}` : ""}`,
     `Channel: ${channel}`,
     `Reply language: ${LANG[s.replyLanguage]}`,
+    ...(now.computer ? [`Screen control (operate_mac): ${s.screenControl ? "on" : "off"}`] : []),
+    ...(now.confidence !== undefined && now.confidence < UNSURE ? ["Speech recognition was unsure about this phrase; some words are probably wrong. If the request is still clear and harmless, do it. If not, say what you understood as a short yes-or-no question, and do nothing yet."] : []),
     ...(interrupted ? ["The owner cut off your previous reply before you finished it."] : []),
     "</turn_context>",
   ].join("\n");

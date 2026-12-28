@@ -44,8 +44,11 @@ export class SettingsStore {
   constructor(private db: Db) {}
   get(): Settings {
     const raw = this.db.meta("settings");
-    const parsed = Settings.safeParse(raw ? JSON.parse(raw) : {});
-    return parsed.success ? parsed.data : Settings.parse({});
+    const stored = (raw ? JSON.parse(raw) : {}) as Record<string, unknown>;
+    const parsed = Settings.safeParse(stored);
+    if (parsed.success) return parsed.data;
+    for (const issue of parsed.error.issues) delete stored[String(issue.path[0])]; // keep everything that is still valid
+    return Settings.parse(stored);
   }
   update(patch: unknown): Settings {
     const next = Settings.parse({ ...this.get(), ...z.record(z.string(), z.unknown()).parse(patch) });

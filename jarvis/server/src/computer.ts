@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -29,6 +30,32 @@ export class Computer {
   }
 
   async openUrl(url: string): Promise<void> { this.guard(); await this.exec("/usr/bin/open", [Computer.parse(url).url]); }
+
+  /** Videos opened by JARVIS, so that stopping one never closes a page the owner opened. */
+  private videos = new Set<string>();
+
+  async playVideo(id: string): Promise<void> {
+    if (!/^[\w-]{11}$/.test(id)) throw new Error("not a YouTube video id");
+    await this.openUrl(`https://www.youtube.com/watch?v=${id}&autoplay=1`);
+    this.videos.add(id);
+  }
+
+  /** Closes the tabs of videos JARVIS opened, in whichever browser is running. macOS asks the owner once. */
+  async stopVideos(): Promise<number> {
+    this.guard();
+    const ids = [...this.videos];
+    if (!ids.length) return 0;
+    const match = ids.map((id) => `u contains "watch?v=${id}"`).join(" or ");
+    let closed = 0;
+    for (const app of ["Safari", "Google Chrome"]) {
+      if (app !== "Safari" && !fs.existsSync(`/Applications/${app}.app`)) continue; // naming a missing application makes macOS ask where it is
+      const lines = [`set n to 0`, `if application "${app}" is running then`, `tell application "${app}"`, `repeat with w in windows`, `repeat with i from (count tabs of w) to 1 by -1`, `set u to (URL of tab i of w) as text`,
+        `if ${match} then`, `close tab i of w`, `set n to n + 1`, `end if`, `end repeat`, `end repeat`, `end tell`, `end if`, `return n`];
+      try { closed += Number(await this.exec("/usr/bin/osascript", lines.flatMap((l) => ["-e", l])).then((r) => (r as { stdout?: string } | undefined)?.stdout ?? "0")) || 0; } catch { /* the browser is not installed or the owner said no */ }
+    }
+    if (closed) this.videos.clear();
+    return closed;
+  }
 
   async openApp(name: string): Promise<void> {
     this.guard();

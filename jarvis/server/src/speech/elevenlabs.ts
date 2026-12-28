@@ -2,7 +2,7 @@ import { HttpsProxyAgent } from "https-proxy-agent";
 import WebSocket from "ws";
 import { UserError } from "../agent.ts";
 import type { Lang } from "./text.ts";
-import { type SpeechProvider, type SttEvents, type SttStream, type TtsEvents, type TtsStream, listenBySegments } from "./types.ts";
+import { type Heard, type SpeechProvider, type SttEvents, type SttStream, type TtsEvents, type TtsStream, listenBySegments } from "./types.ts";
 import { RATE } from "./vad.ts";
 
 /** Tajik is listed for all of these: https://elevenlabs.io/docs/overview/models (checked 2026-12-27). */
@@ -117,7 +117,9 @@ export class ElevenLabs implements SpeechProvider {
     return [...new Set([...own.slice(0, 60), ...KEYTERMS])].slice(0, 100);
   }
 
-  async transcribe(pcm: Buffer, signal?: AbortSignal): Promise<string> {
+  async transcribe(pcm: Buffer, signal?: AbortSignal): Promise<string> { return (await this.hear(pcm, signal)).text; }
+
+  async hear(pcm: Buffer, signal?: AbortSignal): Promise<Heard> {
     const form = new FormData();
     form.set("model_id", STT_BATCH);
     // Tajik alone: listing Russian and English made short Tajik phrases worse, and Russian speech is still recognised.
@@ -126,12 +128,13 @@ export class ElevenLabs implements SpeechProvider {
     // Measured on utterances only; long recordings are left alone.
     if (pcm.length < RATE * 2 * 30) for (const k of this.keyterms()) form.append("keyterms", k);
     form.set("file", new Blob([new Uint8Array(wav(pcm))], { type: "audio/wav" }), "audio.wav");
-    const body = (await (await this.http("/v1/speech-to-text", { method: "POST", body: form, signal }, 300_000)).json()) as { text?: string };
-    return (body.text ?? "").trim();
+    const body = (await (await this.http("/v1/speech-to-text", { method: "POST", body: form, signal }, 300_000)).json()) as { text?: string; words?: { type: string; logprob?: number }[] };
+    const sure = (body.words ?? []).flatMap((w) => (w.type === "word" && typeof w.logprob === "number" ? [w.logprob] : []));
+    return { text: (body.text ?? "").trim(), ...(sure.length ? { confidence: sure.reduce((a, b) => a + b, 0) / sure.length } : {}) };
   }
 
   listen(on: SttEvents): SttStream {
-    if (!this.opts.webSocket || webSocketsBlocked) return listenBySegments((pcm, signal) => this.transcribe(pcm, signal), on, () => this.warm());
+    if (!this.opts.webSocket || webSocketsBlocked) return listenBySegments((pcm, signal) => this.hear(pcm, signal), on, () => this.warm());
     let fallback: SttStream | null = null;
     const q = new URLSearchParams({
       model_id: STT_LIVE, audio_format: "pcm_16000", language_code: "tg",
@@ -159,7 +162,7 @@ export class ElevenLabs implements SpeechProvider {
     });
     onRefused(ws, () => {
       if (closed || fallback) return;
-      fallback = listenBySegments((pcm, signal) => this.transcribe(pcm, signal), on, () => this.warm());
+      fallback = listenBySegments((pcm, signal) => this.hear(pcm, signal), on, () => this.warm());
       for (const c of queue.splice(0)) fallback.push(c);
     }, fail);
     ws.on("close", (code) => fallback || fail(new UserError("eleven_offline", `ElevenLabs closed the recognition session (${code})`)));

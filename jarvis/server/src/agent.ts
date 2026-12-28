@@ -47,7 +47,7 @@ export class Agent {
 
   createConversation(): string {
     const id = crypto.randomUUID();
-    const system = buildSystem(this.s.settings.get(), this.s.memory.list(), this.s.computer.enabled, this.s.dictionary.list(), this.s.settings.get().screenControl);
+    const system = buildSystem(this.s.settings.get(), this.s.memory.list(), this.s.computer.enabled, this.s.dictionary.list());
     this.s.db.run("INSERT INTO conversations(id,system,tools,created_at,updated_at) VALUES(?,?,?,?,?)",
       id, system, JSON.stringify(toolDefinitions()), now(), now());
     return id;
@@ -105,7 +105,7 @@ export class Agent {
   warm(): void { void fetch(this.s.config.anthropicBase ?? "https://api.anthropic.com", { method: "HEAD", signal: AbortSignal.timeout(5000) }).then((r) => r.body?.cancel(), () => {}); }
 
   async run(opts: {
-    conversationId: string; text: string; attachments?: string[]; channel: "voice" | "text"; signal: AbortSignal;
+    conversationId: string; text: string; attachments?: string[]; channel: "voice" | "text"; signal: AbortSignal; confidence?: number;
     emit(e: AgentEvent): void; confirm(r: ConfirmRequest): Promise<boolean>;
   }): Promise<{ text: string; interrupted: boolean }> {
     const { conversationId: conv, signal, emit, channel } = opts;
@@ -121,7 +121,7 @@ export class Agent {
     this.repair(conv);
     const atts = (opts.attachments ?? []).map((id) => this.files.info(id));
     const messageId = this.append(conv, "user", [
-      { type: "text", text: turnContext(settings, channel, wasInterrupted) },
+      { type: "text", text: turnContext(settings, channel, wasInterrupted, new Date(), { computer: this.s.computer.enabled, confidence: opts.confidence }) },
       ...atts.map((a) => ({ type: "attachment" as const, id: a.id })),
       ...(opts.text ? [{ type: "text" as const, text: opts.text }] : []),
     ], { text: opts.text, channel, ...(atts.length ? { attachments: atts } : {}) });

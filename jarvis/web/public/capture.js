@@ -26,8 +26,11 @@ class Capture extends AudioWorkletProcessor {
       this.w = (this.w + 1) & (TAPS - 1);
       if (++this.pos < this.ratio) continue;
       this.pos -= this.ratio;
-      let y = 0;
-      for (let k = 0; k < TAPS; k++) y += this.h[k] * this.hist[(this.w - 1 - k) & (TAPS - 1)];
+      // The wanted moment lies between two input samples when the ratio is not whole (44.1 kHz microphones).
+      const back = this.pos;
+      let a = 0, b = 0;
+      for (let k = 0; k < TAPS - 1; k++) { a += this.h[k] * this.hist[(this.w - 1 - k) & (TAPS - 1)]; b += this.h[k] * this.hist[(this.w - 2 - k) & (TAPS - 1)]; }
+      const y = a + (b - a) * back;
       this.out[this.n++] = Math.max(-1, Math.min(1, y)) * 32767;
       if (this.n === this.out.length) { this.port.postMessage(this.out.buffer.slice(0)); this.n = 0; }
     }

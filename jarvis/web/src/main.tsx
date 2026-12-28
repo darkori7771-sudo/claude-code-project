@@ -104,6 +104,9 @@ function App() {
       case "conversation": setConv(m.id); break;
       case "stt_partial": setHeard(m.text); break;
       case "stt_final": setHeard(""); break;
+      case "unclear": setHeard(t("unclear")); setTimeout(() => setHeard((h) => (h === t("unclear") ? "" : h)), 2500); break;
+      // Two halves of one sentence: the first bubble gives way to the whole.
+      case "joined": setMsgs((l) => { const i = l.findLastIndex((x) => x.role === "user"); return i < 0 ? l : l.slice(0, i); }); break;
       case "speed": setSpeed(m); break;
       case "wake": navigator.vibrate?.(40); break;
       case "turn_start":

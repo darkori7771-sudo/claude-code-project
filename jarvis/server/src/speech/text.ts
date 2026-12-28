@@ -196,8 +196,8 @@ export const isStopCommand = (text: string): boolean => {
   return STOP.has(glue(s)) || FA_STOP.test(bare(s));
 };
 
-const YES = new Set(["ха", "бале", "оре", "майли", "хуб", "розиам", "тасдик", "тасдик мекунам", "ичро кун", "ха ичро кун", "бале ичро кун", "ха тасдик", "бале тасдик мекунам", "ха майли", "равон кун", "да", "давай", "подтверждаю", "да подтверждаю", "yes", "confirm", "go ahead", "bale", "ha"].map(glue));
-const NO = new Set(["не", "на", "лозим не", "не лозим не", "бекор кун", "не бекор кун", "накун", "не накун", "нет", "отмена", "не надо", "no", "cancel"].map(glue));
+const YES = new Set(["ха", "бале", "оре", "майли", "хуб", "розиам", "тасдик", "тасдик мекунам", "ичро кун", "ха ичро кун", "бале ичро кун", "ха тасдик", "бале тасдик мекунам", "ха майли", "равон кун", "майлаш", "ха майлаш", "ха ха", "хо", "фирист", "ха фирист", "бале фирист", "фиристон", "ха кун", "иҷозат медиҳам", "ҳа иҷозат медиҳам", "бале иҷозат медиҳам", "иҷозат метм", "дуруст", "ха дуруст", "дуруст аст", "ок", "окей", "хорошо", "отправляй", "отправь", "да отправь", "разрешаю", "конечно", "да", "давай", "подтверждаю", "да подтверждаю", "yes", "confirm", "go ahead", "bale", "ha"].map(glue));
+const NO = new Set(["не", "на", "лозим не", "не лозим не", "бекор кун", "не бекор кун", "накун", "не накун", "нафирист", "не нафирист", "лозим нест", "не лозим нест", "даркор не", "не отправляй", "не разрешаю", "нет", "отмена", "не надо", "no", "cancel"].map(glue));
 
 /** Only a whole-utterance yes counts as approval; anything else is not consent. */
 export function parseConsent(text: string): boolean | null {
@@ -218,6 +218,8 @@ export function isEcho(heard: string, spoken: string): boolean {
     return known.length > 0 && known.filter((w) => sk.has(w)).length / known.length >= 0.6;
   }
   const close = (w: string) => s.has(w) || (w.length >= 5 && [...s].some((x) => x.startsWith(w.slice(0, 4))));
-  return h.filter(close).length / h.length >= 0.6;
+  // «Ютубро кушо» right after «Ютубро кушоям?» is an order, not an echo: short phrases must repeat a run of words.
+  if (h.length < 4) return ` ${tokens(spoken).join(" ")} `.includes(` ${h.join(" ")} `) && h.length > 1;
+  return h.filter(close).length / h.length >= 0.75;
 }
 export const wordCount = (s: string): number => tokens(s).length;

@@ -130,3 +130,26 @@ test("recognition starts at a short pause and survives a longer sentence", async
   assert.deepEqual([finals, errors.length, calls.length], [["t2"], 0, 2]);
   assert.ok(calls[1]!.sec > 2.5);
 });
+
+test("a command is cut out of a noisy room", () => {
+  const segs: [number, number][] = [];
+  let at = 0;
+  const v = new Vad({ segment: (p) => segs.push([at - p.length / 32000, at]) }, { silenceMs: 900 });
+  // Steady background, and four "words" 15 dB louder from the 6th to the 8th second.
+  for (let t = 0; t < 11; t += 0.02) {
+    const f = Buffer.alloc(640), word = t >= 6 && t < 8 && t % 0.5 < 0.38;
+    for (let i = 0; i < 320; i++) f.writeInt16LE(Math.round((Math.random() - 0.5) * 2400 + (word ? 5500 * Math.sin(i / 6) : 0)), i * 2);
+    at = t + 0.02;
+    v.push(f);
+  }
+  const hit = segs.find(([a, b]) => a <= 6 && b >= 7.8);
+  assert.ok(hit && hit[0] > 4.5 && hit[1] < 9.3, JSON.stringify(segs));
+});
+
+test("an order that repeats JARVIS's words is not an echo", () => {
+  assert.equal(isEcho("Ютубро кушо", "Ютубро кушоям, ҷаноб?"), false);
+  assert.equal(isEcho("Ҳа", "Ҳа, албатта мекунам"), false);
+  assert.equal(isEcho("ҳаво гарм ва офтобӣ аст", "Имрӯз ҳаво гарм ва офтобӣ аст"), true);
+  assert.equal(parseConsent("Ҳа, фирист"), true);
+  assert.equal(parseConsent("Нафирист"), false);
+});

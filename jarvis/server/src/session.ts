@@ -5,6 +5,7 @@ import type { Services } from "./tools.ts";
 import type { Speech } from "./speech/index.ts";
 import { type Lang, SentenceSplitter, TagStripper, guessLang, isEcho, isStopCommand, matchWake, parseConsent, speakable, wordCount } from "./speech/text.ts";
 import type { SttStream, TtsStream } from "./speech/types.ts";
+import { NOISE, UNSURE } from "./prompt.ts";
 import { Vad } from "./speech/vad.ts";
 
 export type State = "idle" | "standby" | "listening" | "thinking" | "speaking";
@@ -16,7 +17,8 @@ const GREETING = { tg: "Лаббай, гӯш мекунам.", ru: "Слушаю
 
 const CONFIRM_Q = { tg: "Тасдиқ мекунед?", ru: "Подтверждаете?", en: "Do you confirm?", auto: "Тасдиқ мекунед?" };
 
-interface Turn { onAudio?: () => void; id: number; abort: AbortController; tts: TtsStream | null; spoken: string; done: Promise<void>; finish(): void; speaking: boolean; onScreen: boolean }
+/** `said`, `at`: the voice request, kept while nothing has been done about it yet. */
+interface Turn { said?: string; at: number; onAudio?: () => void; id: number; abort: AbortController; tts: TtsStream | null; spoken: string; done: Promise<void>; finish(): void; speaking: boolean; onScreen: boolean }
 
 /**
  * One connected client. Pipeline: microphone -> VAD / streaming STT -> Claude -> sentences -> TTS -> client.
@@ -34,6 +36,8 @@ export class Session {
   private wakeTimer: NodeJS.Timeout | null = null;
   /** The client is still playing audio of this turn. */
   private playing = false;
+  /** A video started by JARVIS is playing: the room is full of other voices, so only «Джарвис …» counts. */
+  private media = false;
   private lastSpoken = { text: "", until: 0 };
   private pending = new Map<string, { resolve(ok: boolean): void; timer: NodeJS.Timeout }>();
   private closed = false;
@@ -45,7 +49,7 @@ export class Session {
     switch (m?.type) {
       case "text": return this.submit(String(m.text ?? "").slice(0, 100_000).trim(), "text", { attachments: Array.isArray(m.attachments) ? m.attachments.map(String).slice(0, 10) : [], speak: !!m.speak });
       case "open": this.interrupt(); this.conversationId = typeof m.conversationId === "string" ? m.conversationId : null; return;
-      case "mic_on": return this.micOn(!!m.standby);
+      case "mic_on": this.media = false; return this.micOn(!!m.standby);
       case "mic_off": this.micOff(); return;
       case "interrupt": this.interrupt(); return;
       case "say_test": this.interrupt(); return this.announce("Салом! Ман Ҷарвис ҳастам. Ҳоло овози ман ҳамин тавр садо медиҳад.");
@@ -96,7 +100,7 @@ export class Session {
       this.stt = this.speech.pick("stt").listen({
         partial: (t) => this.onPartial(t),
         pausing: () => this.agent.warm(),
-        final: (t, spokenAt) => void this.onFinal(t, spokenAt),
+        final: (t, spokenAt, confidence) => void this.onFinal(t, spokenAt, confidence),
         error: (e) => { this.stt = null; this.mic = false; this.wire.json({ type: "mic_stopped" }); this.fail(e); this.setIdle(); },
       });
       this.setIdle();
@@ -125,6 +129,7 @@ export class Session {
       this.wire.json({ type: "wake" });
       this.startListening();
       this.extendActive();
+      if (command && isStopCommand(command)) { this.stopAll(); return; }
       if (command) { this.wire.json({ type: "stt_final", text: command }); await this.submit(command, "voice"); }
       else await this.sayOnly(GREETING[this.s.settings.get().replyLanguage]);
     } catch (e) {
@@ -133,7 +138,7 @@ export class Session {
   }
 
   private extendActive(): void {
-    if (!this.mic || !this.s.settings.get().wakeWord) return;
+    if (!this.mic || !(this.media || this.s.settings.get().wakeWord)) return;
     this.activeUntil = Date.now() + ACTIVE_MS;
     if (this.wakeTimer) clearTimeout(this.wakeTimer);
     this.wakeTimer = setTimeout(() => {
@@ -158,9 +163,21 @@ export class Session {
     if (this.s.settings.get().bargeIn && this.audible && (wordCount(text) >= 2 || isStopCommand(text) || matchWake(text) !== null)) this.interrupt(true);
   }
 
-  private async onFinal(raw: string, spokenAt?: number): Promise<void> {
+  /** «Бас»: silence JARVIS and the video it started. */
+  private stopAll(): void {
+    this.interrupt(true);
+    if (!this.media) return;
+    this.media = false;
+    void this.s.computer.stopVideos().catch((e) => this.fail(e));
+  }
+
+  private async onFinal(raw: string, spokenAt?: number, confidence = 0): Promise<void> {
     const text = this.s.dictionary.apply(raw);
     if (this.echo(text)) { this.wire.json({ type: "stt_partial", text: "" }); return; }
+    // The recogniser invents sentences from other people's talk. Such text is never a request, and a doubtful one
+    // must not cancel work that is under way.
+    const called = matchWake(text) !== null;
+    if (!called && (confidence < NOISE || (confidence < UNSURE && this.turn))) { this.wire.json({ type: "unclear" }); return; }
     if (this.audible && !this.s.settings.get().bargeIn && !isStopCommand(text)) return;
     // While JARVIS works on the screen, a song or a video may be talking. Only a clear order counts then.
     if (this.turn?.onScreen && !isStopCommand(text) && matchWake(text) === null && !(this.pending.size && parseConsent(text) !== null)) {
@@ -175,10 +192,13 @@ export class Session {
       if (consent !== null) return this.settle(id!, consent);
       // Not a clear answer: treated as a refusal, then as a new request.
     }
-    if (isStopCommand(text)) { this.interrupt(true); return; }
+    if (isStopCommand(text)) { this.stopAll(); return; }
     const command = matchWake(text);
     if (command === "") { this.interrupt(true); return this.sayOnly(GREETING[this.s.settings.get().replyLanguage]); }
-    await this.submit(command ?? text, "voice", { spokenAt });
+    // A pause in the middle of a sentence splits it in two. While nothing has been answered or done, join the halves.
+    const t = this.turn, first = t?.said && !t.speaking && Date.now() - t.at < 6000 ? t.said : "";
+    if (first) this.wire.json({ type: "joined" });
+    await this.submit(first ? `${first} ${command ?? text}` : command ?? text, "voice", { spokenAt, confidence });
   }
 
   // --- turns --------------------------------------------------------------------
@@ -200,7 +220,7 @@ export class Session {
 
   private begin(): Turn {
     let finish!: () => void;
-    const t: Turn = { id: ++this.turnSeq, abort: new AbortController(), tts: null, spoken: "", speaking: false, onScreen: false, done: new Promise((r) => { finish = r; }), finish: () => finish() };
+    const t: Turn = { id: ++this.turnSeq, abort: new AbortController(), tts: null, spoken: "", speaking: false, onScreen: false, at: Date.now(), done: new Promise((r) => { finish = r; }), finish: () => finish() };
     this.turn = t;
     return t;
   }
@@ -278,7 +298,7 @@ export class Session {
     if (!this.closed && !this.playing) await this.sayOnly(text);
   }
 
-  async submit(text: string, channel: "voice" | "text", o: { attachments?: string[]; speak?: boolean; spokenAt?: number } = {}): Promise<void> {
+  async submit(text: string, channel: "voice" | "text", o: { attachments?: string[]; speak?: boolean; spokenAt?: number; confidence?: number } = {}): Promise<void> {
     if (!text && !o.attachments?.length) return;
     this.interrupt();
     while (this.turn) { // the cancelled turn must finish writing its transcript first
@@ -288,6 +308,8 @@ export class Session {
     }
     if (this.closed) return;
     const t = this.begin();
+    if (channel === "voice") t.said = text;
+    let playing = false;
     this.state("thinking");
     // Real waiting times of this reply, so that "it is slow" can be traced to a stage.
     const asked = Date.now(), since = o.spokenAt ?? asked;
@@ -308,7 +330,7 @@ export class Session {
       }
       this.wire.json({ type: "turn_start", turn: t.id, text, channel });
       const r = await this.agent.run({
-        conversationId: this.conversationId, text, channel: voice ? "voice" : "text", attachments: o.attachments, signal: t.abort.signal,
+        conversationId: this.conversationId, text, channel: voice ? "voice" : "text", attachments: o.attachments, signal: t.abort.signal, confidence: o.confidence,
         emit: (e) => {
           if (e.type === "delta") {
             if (!wrote && e.text.trim()) { wrote = Date.now(); if (!voice) report(); }
@@ -317,6 +339,11 @@ export class Session {
             voice?.say(e.text);
           } else {
             if (e.type === "tool" && e.name === "operate_mac") t.onScreen = e.state === "start";
+            if (e.type === "tool") {
+              t.said = undefined;
+              if (e.name === "play_youtube" && e.state === "done") playing = true;
+              if (e.name === "stop_video" && e.state === "done") this.media = playing = false;
+            }
             this.wire.json({ ...e, turn: t.id });
           }
         },
@@ -329,6 +356,7 @@ export class Session {
       if (tail) this.wire.json({ type: "delta", turn: t.id, text: tail });
       this.wire.json({ type: "turn_end", turn: t.id, interrupted: r.interrupted });
       if (!r.interrupted) await voice?.finish();
+      if (playing) { this.media = true; if (this.mic && this.stt) this.startStandby(); }
     } catch (e) {
       t.tts?.cancel();
       this.wire.json({ type: "turn_end", turn: t.id, failed: true });

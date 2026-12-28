@@ -88,7 +88,7 @@ export async function claudeStub(script: (body: any, n: number) => Reply) {
 /** Message shapes follow the AsyncAPI specs on elevenlabs.io/docs (realtime STT, text-to-dialogue WebSocket). */
 export async function elevenStub() {
   const said: string[] = [], ttsQueries: URLSearchParams[] = [], sttQueries: URLSearchParams[] = [];
-  let sttSocket: any = null, batchText = "", lastUpload = "", audioBytes = 0;
+  let sttSocket: any = null, batchText = "", batchSure = 0, lastUpload = "", audioBytes = 0;
   const server = http.createServer(async (req, res) => {
     const parts: Buffer[] = [];
     for await (const c of req) parts.push(c as Buffer);
@@ -97,7 +97,7 @@ export async function elevenStub() {
     if (req.headers["xi-api-key"] !== "el-test-key") { res.statusCode = 401; return res.end("{}"); }
     if (req.url!.startsWith("/v2/voices")) return res.end(JSON.stringify({ voices: [{ voice_id: "f1", name: "Anna", labels: { gender: "female" } }, { voice_id: "m1", name: "Daler", labels: { gender: "male" } }] }));
     if (req.url!.startsWith("/v1/text-to-dialogue/stream?")) return res.end(); // a voice that says nothing
-    if (req.url === "/v1/speech-to-text") return res.end(JSON.stringify({ text: batchText }));
+    if (req.url === "/v1/speech-to-text") return res.end(JSON.stringify({ text: batchText, words: batchText.split(" ").map((text) => ({ type: "word", text, logprob: batchSure })) }));
     res.statusCode = 404; res.end("{}");
   });
   const wss = new WebSocketServer({ server });
@@ -131,6 +131,7 @@ export async function elevenStub() {
     get audioBytes() { return audioBytes; },
     get lastUpload() { return lastUpload; },
     set batchText(t: string) { batchText = t; },
+    set batchSure(v: number) { batchSure = v; },
     partial: (text: string) => sttSocket.send(JSON.stringify({ message_type: "partial_transcript", text, turn_probability: 0.1 })),
     commit: (text: string) => sttSocket.send(JSON.stringify({ message_type: "committed_transcript", text })),
     close: () => { for (const c of wss.clients) c.terminate(); server.closeAllConnections(); server.close(); },
@@ -169,4 +170,16 @@ export async function telegramStub(token: string) {
     answer(404, { ok: false, error_code: 404, description: "Not Found" });
   });
   return { url: await listen(server), sent, push: (u: object) => updates.push({ update_id: next++, ...u }), close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+/** The part of a YouTube search page that is read, in the shape seen on 2026-12-28. */
+export async function youtubeStub() {
+  const asked: string[] = [];
+  const video = (videoId: string, title: string, length?: string) => ({ videoRenderer: { videoId, title: { runs: [{ text: title }] }, ownerText: { runs: [{ text: "Канал" }] }, ...(length ? { lengthText: { simpleText: length } } : {}), viewCountText: { simpleText: "1,000 views" } } });
+  const server = http.createServer((req, res) => {
+    asked.push(new URL(req.url!, "http://x").searchParams.get("search_query")!);
+    const data = { contents: [{ adSlotRenderer: {} }, video("short000001", "Кӯтоҳ", "0:16"), video("clip0000001", "Клипи тоҷикӣ </script>", "3:09"), video("clip0000002", "Дигар", "1:02:03")] };
+    res.end(`<script>var ytInitialData = ${JSON.stringify(data).replace(/</g, "\\u003c")};</script>`);
+  });
+  return { url: await listen(server), asked, close: () => { server.closeAllConnections(); server.close(); } };
 }

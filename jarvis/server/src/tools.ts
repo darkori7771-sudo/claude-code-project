@@ -9,6 +9,7 @@ import type { Dictionary } from "./dictionary.ts";
 import { now } from "./db.ts";
 import { CATEGORIES, type MemoryStore } from "./memory.ts";
 import type { SettingsStore } from "./settings.ts";
+import { search } from "./youtube.ts";
 import { type Telegram, findChat } from "./telegram.ts";
 import { REPEATS, fromLocal, toLocal } from "./time.ts";
 import type { Vault } from "./vault.ts";
@@ -220,13 +221,44 @@ export const TOOLS: ToolDef<any>[] = [
   // --- the owner's computer --------------------------------------------------
   tool({
     name: "open_website",
-    description: "Open a web page in the owner's browser on their Mac. To search inside a site, build its search address, e.g. https://www.youtube.com/results?search_query=… or https://www.google.com/search?q=…. To play a specific video, find its address with web_search first.",
+    description: "Open a web page in the owner's browser on their Mac. To search inside a site, build its search address, e.g. https://www.youtube.com/results?search_query=… or https://www.google.com/search?q=…. For music, clips and any other video use `play_youtube` instead.",
     input: z.object({ url: z.string().min(3).max(2000), summary: z.string().min(2).max(200).describe("What is being opened, in the owner's language") }),
     async run(i, ctx, s) {
       const { url, known } = Computer.parse(i.url);
       if (s.computer.enabled && !known && !(await ctx.confirm({ tool: "Safari", title: i.summary, detail: url }))) throw new Declined();
       await s.computer.openUrl(url);
       return { opened: url };
+    },
+  }),
+  tool({
+    name: "play_youtube",
+    description: "Find a video, song, clip or film on YouTube and start it in the owner's browser at once. Use it for every request to play, watch or listen to something. It needs no permission, no key and no screen control. Put artist, title, language or kind into the query, in the spelling used on YouTube; for an open request («ягон клип мон») choose something fitting yourself. To play another one, pass `video_id` from the list of others.",
+    input: z.object({
+      query: z.string().min(2).max(200),
+      video_id: z.string().regex(/^[\w-]{11}$/).optional().describe("One of the ids returned earlier"),
+    }),
+    async run(i, ctx, s) {
+      if (!s.computer.enabled) throw new Error("Opening videos works only when JARVIS runs on the owner's Mac.");
+      if (i.video_id) { await s.computer.playVideo(i.video_id); return { started: i.video_id }; }
+      let found: Awaited<ReturnType<typeof search>> = [];
+      try { found = await search(s.config.youtubeSite, i.query, ctx.signal); } catch (e) { ctx.signal.throwIfAborted(); console.error("[youtube]", (e as Error).message); }
+      const best = found.find((v) => v.seconds === null || v.seconds >= 60) ?? found[0];
+      if (!best) {
+        await s.computer.openUrl(`https://www.youtube.com/results?${new URLSearchParams({ search_query: i.query })}`);
+        return { started: false, opened: "the YouTube search page; the owner has to click a video" };
+      }
+      await s.computer.playVideo(best.id);
+      return { started: best, others: found.filter((v) => v !== best).slice(0, 6) };
+    },
+  }),
+  tool({
+    name: "stop_video",
+    description: "Stop the video or song started with play_youtube by closing its tab.",
+    input: z.object({}),
+    async run(_i, _c, s) {
+      const closed = await s.computer.stopVideos();
+      if (!closed) throw new Error("No video was closed. Either none started by JARVIS is open, or macOS has not allowed Terminal to control the browser (System Settings → Privacy & Security → Automation). set_volume with 0 silences the Mac.");
+      return { closed };
     },
   }),
   tool({

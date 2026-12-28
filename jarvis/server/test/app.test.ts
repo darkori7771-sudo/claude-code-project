@@ -8,18 +8,18 @@ import WebSocket from "ws";
 import { type App, buildApp } from "../src/app.ts";
 import { Computer } from "../src/computer.ts";
 import { Mac } from "../src/mac.ts";
-import { claudeStub, elevenStub, hookStub, telegramStub, type Reply } from "./stubs.ts";
+import { claudeStub, elevenStub, hookStub, telegramStub, youtubeStub, type Reply } from "./stubs.ts";
 
 const PASSWORD = "a-long-password";
 const cleanups: (() => unknown)[] = [];
 after(async () => { for (const c of cleanups.reverse()) await c(); });
 
-async function start(script: (b: any, n: number) => Reply, opts: { eleven?: boolean; noKey?: boolean; https?: boolean; telegram?: string } = {}) {
+async function start(script: (b: any, n: number) => Reply, opts: { eleven?: boolean; noKey?: boolean; https?: boolean; telegram?: string; youtube?: string } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jarvis-test-"));
   const claude = await claudeStub(script);
   const eleven = await elevenStub();
   const env = { ...(opts.noKey ? {} : { ANTHROPIC_API_KEY: "sk-test-claude" }), ...(opts.eleven ? { ELEVENLABS_API_KEY: "el-test-key" } : {}) };
-  const app = await buildApp({ host: "127.0.0.1", port: 0, dataDir: dir, webDir: "/nonexistent", publicUrl: null, masterKey: null, setupToken: "setup", speechUrl: null, elevenBase: eleven.url, elevenWebSocket: !opts.https, anthropicBase: claude.url, youtubeBase: "http://127.0.0.1:1", telegramBase: opts.telegram ?? "http://127.0.0.1:1", computerControl: false }, env);
+  const app = await buildApp({ host: "127.0.0.1", port: 0, dataDir: dir, webDir: "/nonexistent", publicUrl: null, masterKey: null, setupToken: "setup", speechUrl: null, elevenBase: eleven.url, elevenWebSocket: !opts.https, anthropicBase: claude.url, youtubeBase: "http://127.0.0.1:1", telegramBase: opts.telegram ?? "http://127.0.0.1:1", youtubeSite: opts.youtube ?? "http://127.0.0.1:1", computerControl: false }, env);
   const base = await app.server.listen({ host: "127.0.0.1", port: 0 });
   cleanups.push(async () => { await app.close(); claude.close(); eleven.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const setup = await fetch(`${base}/api/setup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "setup", password: PASSWORD }) });
@@ -629,5 +629,96 @@ describe("Telegram through the owner's bot", () => {
     const down = await x.api("POST", "/api/services/check/telegram");
     assert.equal(down.body.code, "telegram_net");
     assert.ok(!JSON.stringify([r, bad, down]).includes("wrong-key"));
+  });
+});
+
+describe("hearing and doing the right thing", () => {
+  const phrase = () => { const b = Buffer.alloc(32000 * 3); for (let i = 16000; i < 32000; i++) b.writeInt16LE(Math.round(6000 * Math.sin(i / 7)), i * 2); return b; };
+  const say = (c: Client) => { const b = phrase(); c.ws.send(b.subarray(0, 48000)); c.ws.send(b.subarray(48000)); };
+  const listening = async (script: (b: any, n: number) => Reply, opts: object = {}) => {
+    const x = await start(script, { eleven: true, https: true, ...opts });
+    const c = await Client.open(x.base, x.cookie);
+    c.send({ type: "mic_on" });
+    await c.wait((e) => e.type === "state" && e.state === "listening");
+    return { ...x, c };
+  };
+  const context = (r: any) => r.messages.at(-1).content[0].text as string;
+
+  test("talk by others in the room is not taken for a request", async () => {
+    const { c, eleven, claude } = await listening(() => ({ text: "Хуб." }));
+    eleven.batchText = "моро шудед ҳамин ҳол"; eleven.batchSure = -1.1;
+    say(c);
+    await c.wait((e) => e.type === "unclear");
+    assert.equal(claude.requests.length, 0);
+    eleven.batchText = "Ютубро кушо"; eleven.batchSure = -0.45;
+    say(c);
+    await c.wait((e) => e.type === "turn_end");
+    assert.match(context(claude.requests[0]), /unsure about this phrase/);
+  });
+
+  test("a sentence split by a pause is put together again", async () => {
+    const { c, eleven, claude } = await listening((b) => ({ text: "Хуб шуд, иҷро мекунам.", delayMs: JSON.stringify(b.messages.at(-1)).includes("тамошо") ? 0 : 400 }));
+    eleven.batchText = "Дар Ютуб клипро";
+    say(c);
+    await c.wait((e) => e.type === "turn_start");
+    eleven.batchText = "мон тамошо кунам";
+    say(c);
+    await c.wait((e) => e.type === "joined");
+    await c.wait((e) => e.type === "turn_start" && e.text === "Дар Ютуб клипро мон тамошо кунам");
+  });
+
+  test("a clip starts without any permission, then only the wake word counts, and «бас» closes it", async () => {
+    const yt = await youtubeStub();
+    cleanups.push(yt.close);
+    const { app, c, eleven, claude } = await listening((b) => b.messages.at(-1).content[0].type === "tool_result" ? { text: "Мондам." } : { tools: [{ name: "play_youtube", input: { query: "клипи тоҷикӣ" } }] }, { youtube: yt.url });
+    const ran: string[][] = [];
+    app.services.computer = new Computer(true, async (f, a) => { ran.push([f, ...a]); return { stdout: f.endsWith("osascript") ? "1\n" : "" }; });
+    eleven.batchText = "Дар Ютуб клип мон";
+    say(c);
+    await c.wait((e) => e.type === "state" && e.state === "standby");
+    assert.deepEqual(yt.asked, ["клипи тоҷикӣ"]);
+    assert.deepEqual(ran, [["/usr/bin/open", "https://www.youtube.com/watch?v=clip0000001&autoplay=1"]]);
+    const result = JSON.parse(claude.requests[1].messages.at(-1).content[0].content);
+    assert.equal(result.started.seconds, 189);
+    assert.equal(result.others.length, 2);
+    const before = claude.requests.length;
+    eleven.batchText = "ту маро ёр будӣ";
+    say(c);
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(claude.requests.length, before, "the song is not a command");
+    eleven.batchText = "Ҷарвис, бас кун";
+    say(c);
+    await c.wait(() => ran.length > 1);
+    assert.match(ran[1]!.join(" "), /osascript.*watch\?v=clip0000001/);
+  });
+
+  test("without YouTube's answer the search page opens instead of a refusal", async () => {
+    const x = await start((b) => b.messages.at(-1).content[0].type === "tool_result" ? { text: "Хуб." } : { tools: [{ name: "play_youtube", input: { query: "суруд" } }] });
+    const ran: string[][] = [];
+    x.app.services.computer = new Computer(true, async (f, a) => { ran.push([f, ...a]); });
+    const c = await Client.open(x.base, x.cookie);
+    c.send({ type: "text", text: "суруд мон" });
+    await c.wait((e) => e.type === "turn_end");
+    assert.match(ran[0]![1]!, /results\?search_query=/);
+  });
+
+  test("a switched-on ability is known at once in a running conversation", async () => {
+    const x = await start(() => ({ text: "Хуб." }));
+    x.app.services.computer = new Computer(true, async () => {});
+    const c = await Client.open(x.base, x.cookie);
+    c.send({ type: "text", text: "Як" });
+    await c.wait((e) => e.type === "turn_end");
+    assert.match(context(x.claude.requests[0]), /operate_mac\): off/);
+    await x.api("PATCH", "/api/settings", { screenControl: true });
+    c.send({ type: "text", text: "Ду" });
+    await c.wait((e) => e.type === "turn_end" && x.claude.requests.length === 2);
+    assert.match(context(x.claude.requests[1]), /operate_mac\): on/);
+  });
+
+  test("one outdated setting does not reset the others", async () => {
+    const x = await start(() => ({ text: "Хуб." }));
+    x.app.services.db.setMeta("settings", JSON.stringify({ ownerName: "Ҳусейн", model: "a-model-that-is-gone" }));
+    const s = (await x.api("GET", "/api/settings")).body;
+    assert.deepEqual([s.ownerName, s.model], ["Ҳусейн", "claude-opus-5-6"]);
   });
 });
