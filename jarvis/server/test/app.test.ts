@@ -650,10 +650,26 @@ describe("hearing and doing the right thing", () => {
     say(c);
     await c.wait((e) => e.type === "unclear");
     assert.equal(claude.requests.length, 0);
-    eleven.batchText = "Ютубро кушо"; eleven.batchSure = -0.45;
-    say(c);
+    say(c); // never deaf twice in a row
     await c.wait((e) => e.type === "turn_end");
     assert.match(context(claude.requests[0]), /unsure about this phrase/);
+    eleven.batchText = "Ютубро кушо"; eleven.batchSure = -0.45;
+    say(c);
+    await c.wait(() => c.events.filter((e) => e.type === "turn_end").length === 2);
+    assert.match(context(claude.requests[1]), /unsure about this phrase/);
+  });
+
+  test("a short «ҳа» approves although the recogniser is never sure about such words", async () => {
+    const hook = await hookStub();
+    cleanups.push(hook.close);
+    const { c, eleven, api } = await listening((b) => b.messages.at(-1).content[0].type === "tool_result" ? { text: "Рафт." } : { tools: [{ name: "run_automation", input: { name: "a", data: {}, summary: "Паём меравад" } }] });
+    await api("POST", "/api/automations", { name: "a", description: "test hook", url: hook.url });
+    c.send({ type: "text", text: "Паём фирист" });
+    await c.wait((e) => e.type === "confirm");
+    eleven.batchText = "Ҳа."; eleven.batchSure = -1.3;
+    say(c);
+    assert.equal((await c.wait((e) => e.type === "confirm_done")).approved, true);
+    await c.wait(() => hook.calls.length === 1);
   });
 
   test("a sentence split by a pause is put together again", async () => {
@@ -686,6 +702,7 @@ describe("hearing and doing the right thing", () => {
     say(c);
     await new Promise((r) => setTimeout(r, 400));
     assert.equal(claude.requests.length, before, "the song is not a command");
+    assert.ok(c.events.some((e) => e.type === "need_wake"), "and the owner is told why");
     eleven.batchText = "Ҷарвис, бас кун";
     say(c);
     await c.wait(() => ran.length > 1);

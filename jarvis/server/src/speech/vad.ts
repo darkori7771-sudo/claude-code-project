@@ -2,7 +2,7 @@
 export const RATE = 16000;
 const FRAME = 320; // 20 ms
 const WINDOW = 200; // 4 s
-const QUIET = 46; // dB of 16-bit samples, about 200 RMS
+const QUIET = 40; // dB of 16-bit samples, about 100 RMS: a soft voice or a distant microphone
 
 export interface VadOptions { silenceMs: number; /** Offer the utterance after this much silence, before it is certain that it ended. */ earlyMs: number; prerollMs: number; minSpeechMs: number; maxSpeechMs: number }
 const DEFAULTS: VadOptions = { silenceMs: 700, earlyMs: Infinity, prerollMs: 500, minSpeechMs: 240, maxSpeechMs: 25_000 };
@@ -13,11 +13,11 @@ export class Vad {
   private pre: Buffer[] = [];
   private seg: Buffer[] = [];
   /** Starts with a moment of quiet, so somebody who is already talking when the microphone opens is heard. */
-  private recent = new Float64Array(WINDOW).fill(QUIET - 12);
+  private recent = new Float64Array(WINDOW).fill(QUIET - 6);
   private seen = 12;
   private level = 0;
-  private low = QUIET - 12;
-  private usual = QUIET - 12;
+  private low = QUIET - 6;
+  private usual = QUIET - 6;
   private peak = 0;
   private room = false;
   /** Follows the loudness slowly, so a sudden much louder voice stands out. */

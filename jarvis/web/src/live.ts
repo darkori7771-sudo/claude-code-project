@@ -18,6 +18,7 @@ export class Live {
   private wakeLock: { release(): Promise<void> } | null = null;
   private retry = 0;
   private again = 0;
+  private silence = 0;
   private stopped = false;
   private standby = false;
   private spectrum = new Uint8Array(128);
@@ -108,6 +109,7 @@ export class Live {
       track.onmute = () => this.on({ type: "mic_muted", muted: true });
       track.onunmute = () => this.on({ type: "mic_muted", muted: false });
     }
+    this.listenForSilence();
     this.unlock(); // Safari may have interrupted playback while asking for the microphone
     this.micActive = true;
     this.standby = standby;
@@ -116,9 +118,31 @@ export class Live {
     try { this.wakeLock = await (navigator as any).wakeLock?.request("screen"); } catch { /* optional */ }
   }
 
+  /** A microphone that delivers nothing at all looks the same as an assistant that ignores you. Tell them apart. */
+  private listenForSilence(): void {
+    clearInterval(this.silence);
+    let dead = 0;
+    const buf = new Uint8Array(256);
+    this.silence = window.setInterval(() => {
+      if (!this.micAnalyser) return;
+      if (this.micCtx && this.micCtx.state !== "running") void this.micCtx.resume().catch(() => {});
+      this.micAnalyser.getByteTimeDomainData(buf);
+      const flat = buf.every((v) => v >= 127 && v <= 129) && !this.hearsAnything();
+      dead = flat ? dead + 1 : 0;
+      if (dead === 12) this.on({ type: "mic_silent", silent: true });
+      if (!flat) this.on({ type: "mic_silent", silent: false });
+    }, 500);
+  }
+  private hearsAnything(): boolean {
+    const f = new Float32Array(256);
+    this.micAnalyser!.getFloatTimeDomainData(f);
+    return f.some((v) => Math.abs(v) > 0.0002);
+  }
+
   async micOff(tell = true): Promise<void> {
     if (tell && this.micActive) this.send({ type: "mic_off" });
     this.micActive = false;
+    clearInterval(this.silence);
     this.node?.disconnect();
     this.node = null;
     this.stream?.getTracks().forEach((x) => { x.onended = x.onmute = x.onunmute = null; x.stop(); });

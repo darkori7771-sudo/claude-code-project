@@ -34,10 +34,14 @@ export class Computer {
   /** Videos opened by JARVIS, so that stopping one never closes a page the owner opened. */
   private videos = new Set<string>();
 
-  async playVideo(id: string): Promise<void> {
+  /** When the last video should be over; unknown lengths count as ten minutes. */
+  videoEnds = 0;
+
+  async playVideo(id: string, seconds: number | null = null): Promise<void> {
     if (!/^[\w-]{11}$/.test(id)) throw new Error("not a YouTube video id");
     await this.openUrl(`https://www.youtube.com/watch?v=${id}&autoplay=1`);
     this.videos.add(id);
+    this.videoEnds = Date.now() + (seconds ?? 600) * 1000;
   }
 
   /** Closes the tabs of videos JARVIS opened, in whichever browser is running. macOS asks the owner once. */

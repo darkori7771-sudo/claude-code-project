@@ -104,6 +104,8 @@ function App() {
       case "conversation": setConv(m.id); break;
       case "stt_partial": setHeard(m.text); break;
       case "stt_final": setHeard(""); break;
+      case "need_wake": setHeard(t("needWake")); setTimeout(() => setHeard((h) => (h === t("needWake") ? "" : h)), 3000); break;
+      case "mic_silent": setError((e) => (m.silent ? { code: "mic_silent", text: errText("mic_silent", "") } : e?.code === "mic_silent" ? null : e)); break;
       case "unclear": setHeard(t("unclear")); setTimeout(() => setHeard((h) => (h === t("unclear") ? "" : h)), 2500); break;
       // Two halves of one sentence: the first bubble gives way to the whole.
       case "joined": setMsgs((l) => { const i = l.findLastIndex((x) => x.role === "user"); return i < 0 ? l : l.slice(0, i); }); break;
@@ -157,6 +159,8 @@ function App() {
   const busy = shown === "thinking" || shown === "speaking";
   const toggleMic = async () => {
     setError(null);
+    // Waiting only because of a video: one tap returns to ordinary listening.
+    if (mic && state === "standby" && !settings?.wakeWord) { live.current.send({ type: "mic_on", standby: false }); return; }
     if (mic) return live.current.micOff();
     try { await live.current.micOn(!!settings?.wakeWord); } catch (e: any) { setError({ code: e.code, text: errText(e.code ?? "", e.message) }); }
   };

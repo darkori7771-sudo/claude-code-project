@@ -38,6 +38,8 @@ export class Session {
   private playing = false;
   /** A video started by JARVIS is playing: the room is full of other voices, so only «Джарвис …» counts. */
   private media = false;
+  private mediaTimer: NodeJS.Timeout | null = null;
+  private rejectedAt = 0;
   private lastSpoken = { text: "", until: 0 };
   private pending = new Map<string, { resolve(ok: boolean): void; timer: NodeJS.Timeout }>();
   private closed = false;
@@ -69,6 +71,7 @@ export class Session {
 
   close(): void {
     this.closed = true;
+    if (this.mediaTimer) clearTimeout(this.mediaTimer);
     this.micOff();
     this.interrupt();
   }
@@ -118,14 +121,26 @@ export class Session {
     this.wakeVad = new Vad({ segment: (pcm) => void this.checkWake(pcm) }, { silenceMs: 600, maxSpeechMs: 12_000 });
   }
 
+  /** While the video plays, its own voices would be taken for orders. Ordinary listening returns when it is over. */
+  private watchVideo(): void {
+    this.media = true;
+    if (this.mic && this.stt) this.startStandby();
+    if (this.mediaTimer) clearTimeout(this.mediaTimer);
+    this.mediaTimer = setTimeout(() => {
+      this.media = false;
+      if (this.mic && this.wakeVad && !this.s.settings.get().wakeWord) this.startListening();
+    }, Math.min(2 ** 31 - 1, Math.max(1000, this.s.computer.videoEnds - Date.now())));
+  }
+
   private async checkWake(pcm: Buffer): Promise<void> {
     if (this.wakeBusy) return;
     this.wakeBusy = true;
     try {
       const text = this.s.dictionary.apply(await this.speech.transcribe(pcm));
       if (!this.mic || !this.wakeVad) return;
-      const command = matchWake(text);
-      if (command === null) return;
+      const command = matchWake(text) ?? (this.media && isStopCommand(text) ? text : null);
+      this.log(command === null ? "no wake word" : "woken", text);
+      if (command === null) { if (wordCount(text) > 1) this.wire.json({ type: "need_wake" }); return; }
       this.wire.json({ type: "wake" });
       this.startListening();
       this.extendActive();
@@ -163,21 +178,31 @@ export class Session {
     if (this.s.settings.get().bargeIn && this.audible && (wordCount(text) >= 2 || isStopCommand(text) || matchWake(text) !== null)) this.interrupt(true);
   }
 
+  /** Why a phrase was or was not acted on. The words themselves stay out of the log. */
+  private log(what: string, text: string, confidence?: number): void { console.log(`[mic] ${what}: ${wordCount(text)} words${confidence === undefined ? "" : `, confidence ${confidence.toFixed(2)}`}`); }
+
   /** «Бас»: silence JARVIS and the video it started. */
   private stopAll(): void {
     this.interrupt(true);
     if (!this.media) return;
     this.media = false;
+    if (this.mic && this.wakeVad && !this.s.settings.get().wakeWord) this.startListening();
     void this.s.computer.stopVideos().catch((e) => this.fail(e));
   }
 
   private async onFinal(raw: string, spokenAt?: number, confidence = 0): Promise<void> {
     const text = this.s.dictionary.apply(raw);
-    if (this.echo(text)) { this.wire.json({ type: "stt_partial", text: "" }); return; }
+    if (this.echo(text)) { this.log("echo", text, confidence); this.wire.json({ type: "stt_partial", text: "" }); return; }
     // The recogniser invents sentences from other people's talk. Such text is never a request, and a doubtful one
     // must not cancel work that is under way.
     const called = matchWake(text) !== null;
-    if (!called && (confidence < NOISE || (confidence < UNSURE && this.turn))) { this.wire.json({ type: "unclear" }); return; }
+    // A short «ҳа» or «бас» scores low by nature and is always taken. Two rejections in a row would leave the owner
+    // unheard, so the second phrase goes to Claude, who asks back.
+    const short = isStopCommand(text) || (this.pending.size > 0 && parseConsent(text) !== null);
+    const reject = !called && !short && confidence < NOISE && Date.now() - this.rejectedAt > 20_000;
+    this.log(reject ? "rejected" : "taken", text, confidence);
+    if (reject) { this.rejectedAt = Date.now(); this.wire.json({ type: "unclear" }); return; }
+    this.rejectedAt = 0;
     if (this.audible && !this.s.settings.get().bargeIn && !isStopCommand(text)) return;
     // While JARVIS works on the screen, a song or a video may be talking. Only a clear order counts then.
     if (this.turn?.onScreen && !isStopCommand(text) && matchWake(text) === null && !(this.pending.size && parseConsent(text) !== null)) {
@@ -356,7 +381,7 @@ export class Session {
       if (tail) this.wire.json({ type: "delta", turn: t.id, text: tail });
       this.wire.json({ type: "turn_end", turn: t.id, interrupted: r.interrupted });
       if (!r.interrupted) await voice?.finish();
-      if (playing) { this.media = true; if (this.mic && this.stt) this.startStandby(); }
+      if (playing) this.watchVideo();
     } catch (e) {
       t.tts?.cancel();
       this.wire.json({ type: "turn_end", turn: t.id, failed: true });

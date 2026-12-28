@@ -247,7 +247,7 @@ export const TOOLS: ToolDef<any>[] = [
         await s.computer.openUrl(`https://www.youtube.com/results?${new URLSearchParams({ search_query: i.query })}`);
         return { started: false, opened: "the YouTube search page; the owner has to click a video" };
       }
-      await s.computer.playVideo(best.id);
+      await s.computer.playVideo(best.id, best.seconds);
       return { started: best, others: found.filter((v) => v !== best).slice(0, 6) };
     },
   }),
