@@ -295,6 +295,22 @@ describe("operating the Mac", () => {
   };
   const pc = (name: string, input: object = {}) => ({ name, input, toolset: "computer" });
 
+  test("without permission the right macOS list opens, and Terminal is never mentioned", async () => {
+    const x = await start((b) => b.messages.at(-1).content[0].type === "tool_result" ? { text: "Рӯйхатро кушодам." } : { tools: [{ name: "operate_mac", input: { task: "Ба Алӣ салом навис" } }] });
+    const ran: string[] = [];
+    x.app.services.mac = new Mac(true, x.dir, async (_f, args) => (args[0] === "info" ? JSON.stringify({ width: 100, height: 100, screenRecording: true, accessibility: false }) : ""));
+    x.app.services.computer = new Computer(true, async (_f, a) => { ran.push(a.join(" ")); });
+    await x.api("PATCH", "/api/settings", { screenControl: true });
+    const c = await Client.open(x.base, x.cookie);
+    c.send({ type: "text", text: "Ба Алӣ салом навис" });
+    await c.wait((e) => e.type === "turn_end");
+    assert.deepEqual(ran, ["x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]);
+    const told = x.claude.requests[1].messages.at(-1).content[0];
+    assert.equal(told.is_error, true);
+    assert.match(told.content, /not allowed TajJarvis to click and type/);
+    assert.doesNotMatch(told.content, /Terminal/);
+  });
+
   test("sees, clicks at the right place, types, and asks before sending", async () => {
     const x = await operate([
       { tools: [pc("screenshot")] },

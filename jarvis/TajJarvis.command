@@ -35,6 +35,7 @@ make_app() {
   rm -f "$new/Contents/Resources/Assets.car"
   sips -s format icns "$icon" --out "$new/Contents/Resources/applet.icns" >/dev/null 2>&1
   echo "$stamp" > "$new/Contents/Resources/stamp"
+  xattr -cr "$new" 2>/dev/null # leftover file attributes make signing fail
   codesign --force --deep --sign - "$new" >/dev/null 2>&1 || return 1
   mkdir -p "$HOME/Applications" && rm -rf "$app" && mv "$new" "$app" || return 1
   [ -L "$HOME/Desktop/TajJarvis.command" ] && rm -f "$HOME/Desktop/TajJarvis.command"
