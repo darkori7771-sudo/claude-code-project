@@ -261,7 +261,7 @@ export const TOOLS: ToolDef<any>[] = [
     input: z.object({}),
     async run(_i, _c, s) {
       const closed = await s.computer.stopVideos();
-      if (!closed) throw new Error("No video was closed. Either none started by JARVIS is open, or macOS has not allowed Terminal to control the browser (System Settings → Privacy & Security → Automation). set_volume with 0 silences the Mac.");
+      if (!closed) throw new Error("No video was closed. Either none started by JARVIS is open, or the owner has not allowed TajJarvis to control the browser when macOS asked. set_volume with 0 silences the Mac.");
       return { closed };
     },
   }),
@@ -297,6 +297,13 @@ export const TOOLS: ToolDef<any>[] = [
     async run(i, ctx, s) {
       if (!s.mac.available) throw new Error("This works only when JARVIS runs on the owner's Mac.");
       if (!s.settings.get().screenControl) throw new Error("Screen control is switched off. The owner can turn it on in Settings (Танзимот → Идораи Mac).");
+      const may = await s.mac.info();
+      if (!may.screenRecording || !may.accessibility) {
+        // Bring the owner straight to the switch instead of describing the way.
+        await s.mac.requestPermissions().catch(() => {});
+        await s.computer.openPrivacy(may.screenRecording ? "accessibility" : "screen");
+        throw new Error(`Not done yet: macOS has not allowed TajJarvis to ${[may.screenRecording ? "" : "see the screen", may.accessibility ? "" : "click and type"].filter(Boolean).join(" and to ")}. The right list is open on the owner's screen now. Tell them in one sentence to switch TajJarvis on there and repeat the request.`);
+      }
       if (operating) throw new Error("Another screen task is still running.");
       operating = true;
       try { return { report: await operate(i.task, s.claude(), s, ctx) }; } finally { operating = false; }

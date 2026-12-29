@@ -181,6 +181,11 @@ export async function buildApp(config: Config, env: NodeJS.ProcessEnv = process.
       return { ok: false, code: (e as { code?: string }).code, detail: (e as Error).message.slice(0, 300) };
     }
   });
+  app.post("/api/mac/privacy/:pane", async (req) => {
+    const { pane } = z.object({ pane: z.enum(["screen", "accessibility", "automation"]) }).parse(req.params);
+    await services.computer.openPrivacy(pane);
+    return { ok: true };
+  });
   const updater = new Updater();
   app.get("/api/update", async () => {
     try { return await updater.check(); } catch (e) { console.error("[update]", (e as Error).message); return { available: updater.available, running: await updater.running, newer: 0, failed: true }; }

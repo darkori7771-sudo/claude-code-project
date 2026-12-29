@@ -263,7 +263,7 @@ export function SettingsPanel({ live, settings, change }: { live: Live; settings
       {mac && <div className="group"><h2>{t("macControl")}</h2><div className="stack">
         <Toggle label={t("screenControl")} hint={t("screenHint")} value={s.screenControl} onChange={(v) => { set("screenControl")(v); if (v) checkMac(); }} />
         <button onClick={checkMac}>{t("permissions")}</button>
-        {perm.state !== "idle" && <><Status c={perm} ready idle="" />{perm.state === "bad" && <p className="lead">{t("permHint")}</p>}</>}
+        {perm.state !== "idle" && <><Status c={perm} ready idle="" />{perm.state === "bad" && <><p className="lead">{t("permHint")}</p><div className="bar">{(["screen", "accessibility"] as const).map((pane) => <button key={pane} onClick={() => void api("POST", `/api/mac/privacy/${pane}`)}>{t(pane === "screen" ? "permScreen" : "permAccess")}</button>)}</div></>}</>}
       </div></div>}
       <div className="group"><h2>{t("language")}</h2><div className="stack">
         <Choice label={t("uiLanguage")} value={s.uiLanguage} options={langs} onChange={(v) => { setUi(v); set("uiLanguage")(v); }} />

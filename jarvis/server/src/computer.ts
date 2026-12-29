@@ -63,6 +63,13 @@ export class Computer {
     return closed;
   }
 
+  /** The macOS lists in which the owner allows TajJarvis to see the screen and to click. */
+  async openPrivacy(pane: "screen" | "accessibility" | "automation"): Promise<void> {
+    this.guard();
+    const name = { screen: "Privacy_ScreenCapture", accessibility: "Privacy_Accessibility", automation: "Privacy_Automation" }[pane];
+    await this.exec("/usr/bin/open", [`x-apple.systempreferences:com.apple.preference.security?${name}`]);
+  }
+
   async openApp(name: string): Promise<void> {
     this.guard();
     if (!/^[\p{L}\p{N}][\p{L}\p{N} .+&-]{0,59}$/u.test(name)) throw new Error("not an application name");

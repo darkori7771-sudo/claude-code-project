@@ -41,7 +41,7 @@ export class Mac {
         await this.exec("/usr/bin/xcrun", ["swiftc", "-swift-version", "5", "-O", src, "-o", bin], 180_000);
       } catch (e) {
         const msg = String((e as { stderr?: string }).stderr ?? (e as Error).message);
-        throw new Error(/xcode-select|no developer tools|unable to find utility/i.test(msg) ? "Apple's Command Line Tools are missing. In Terminal run: xcode-select --install" : `Could not build the Mac helper: ${msg.slice(0, 1500)}`);
+        throw new Error(/xcode-select|no developer tools|unable to find utility/i.test(msg) ? "A free Apple component (Command Line Tools) is missing; macOS offers to install it when TajJarvis.app starts." : `Could not build the Mac helper: ${msg.slice(0, 1500)}`);
       }
       return bin;
     })().catch((e) => { this.helper = null; throw e; });
@@ -65,7 +65,7 @@ export class Mac {
   /** Full main display, scaled to fit the model's image limits. Coordinates from Claude are in this image's pixels. */
   async screenshot(): Promise<Shot> {
     const info = await this.info();
-    if (!info.screenRecording) throw new Error("macOS has not granted Screen Recording to the app that runs JARVIS (Terminal). System Settings → Privacy & Security → Screen Recording, then restart JARVIS.");
+    if (!info.screenRecording) throw new Error("macOS has not allowed TajJarvis to see the screen (System Settings → Privacy & Security → Screen Recording).");
     this.scale = Math.min(1, LONG_EDGE / Math.max(info.width, info.height));
     this.size = { width: Math.round(info.width * this.scale), height: Math.round(info.height * this.scale) };
     return this.capture([], this.size);
