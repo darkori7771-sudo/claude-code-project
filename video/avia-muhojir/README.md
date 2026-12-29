@@ -40,6 +40,14 @@
 тирча ба чорчӯбаи неон бо самолёту билет, телефон бо саҳифаи тамос. Матн: `l1a l1b l2a l2b l3a l3b`.
 Сарлавҳа аз y=250 сар мешавад, то дар сеткаи 3:4 бурида нашавад.
 
+### 10 варианти обложка (`src/covers/`)
+1. `plate.py КАДР` — як кадри видео: бурриши мӯй, ранг, ретуш. `extend.py КАДР` — китфҳо берун аз кадр (LaMa).
+2. `planes.py ном андоза sampl`, `suitcase.py` — самолёт аз кунҷҳои гуногун ва чамадон (Blender).
+3. `fonts_merge.py` — шрифтҳои кирилликӣ бо ҳарфҳои тоҷикӣ. `SS=2 python v01.py cover.png` … `v10.py` — худи обложкаҳо.
+
+`lib.py` — асбобҳои умумӣ: мӯқалам, лавҳа, матни 3D, нур, шахс, телефон.
+Кадрҳо: 1→74, 2→701, 3→843, 4→169, 5→614, 6→1061, 7→493, 8→1035, 9→308, 10→980.
+
 ## Манбаъҳо ва литсензияҳо
 | Чӣ | Манбаъ | Литсензия |
 |---|---|---|
@@ -50,6 +58,6 @@
 | Харита | Natural Earth, Natural Earth III (Tom Patterson) | public domain |
 | Рельеф | AWS Terrain Tiles: USGS SRTM / GMTED2010, NOAA ETOPO1 | манбаъ нишон дода шавад |
 | Чароғҳои шабона | NASA (three-globe) | public domain |
-| Шрифтҳо | Noto Sans, Montserrat | OFL |
+| Шрифтҳо | Noto Sans, Montserrat, Oswald, Fira Sans Extra Condensed, Rubik | OFL |
 
-Асбобҳо: Blender, RVM, MediaPipe, DeepFilterNet3, Real-ESRGAN, ViTMatte, PyMatting, skia-python, FFmpeg.
+Асбобҳо: Blender, RVM, MediaPipe, DeepFilterNet3, Real-ESRGAN, ViTMatte, PyMatting, LaMa, skia-python, FFmpeg.
