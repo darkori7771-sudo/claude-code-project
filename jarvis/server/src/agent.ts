@@ -53,6 +53,15 @@ export class Agent {
     return id;
   }
 
+  /** An order the app carried out by itself. Claude sees it in the history like any other exchange. */
+  record(conv: string, text: string, reply: string, channel: "voice" | "text", tool: string): void {
+    this.repair(conv);
+    const settings = this.s.settings.get();
+    this.append(conv, "user", [{ type: "text", text: turnContext(settings, channel, false, new Date(), { computer: this.s.computer.enabled }) }, { type: "text", text }], { text, channel });
+    this.append(conv, "assistant", [{ type: "text", text: reply }], { text: reply, channel, ...(tool ? { tools: [tool] } : {}) });
+    this.s.db.run("UPDATE conversations SET title=? WHERE id=? AND (title IS NULL OR title='')", text.slice(0, 80), conv);
+  }
+
   private append(conv: string, role: "user" | "assistant", content: StoredBlock[], display: Display | null): number {
     const { id } = this.s.db.run("INSERT INTO messages(conversation_id,role,content,display,created_at) VALUES(?,?,?,?,?)",
       conv, role, JSON.stringify(content), display && JSON.stringify(display), now());

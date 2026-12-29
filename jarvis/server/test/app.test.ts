@@ -689,7 +689,7 @@ describe("hearing and doing the right thing", () => {
     const { app, c, eleven, claude } = await listening((b) => b.messages.at(-1).content[0].type === "tool_result" ? { text: "Мондам." } : { tools: [{ name: "play_youtube", input: { query: "клипи тоҷикӣ" } }] }, { youtube: yt.url });
     const ran: string[][] = [];
     app.services.computer = new Computer(true, async (f, a) => { ran.push([f, ...a]); return { stdout: f.endsWith("osascript") ? "1\n" : "" }; });
-    eleven.batchText = "Дар Ютуб клип мон";
+    eleven.batchText = "Барои ҳамсарам чизи хандаовар ёфта мон";
     say(c);
     await c.wait((e) => e.type === "state" && e.state === "standby");
     assert.deepEqual(yt.asked, ["клипи тоҷикӣ"]);
@@ -709,12 +709,35 @@ describe("hearing and doing the right thing", () => {
     assert.match(ran[1]!.join(" "), /osascript.*watch\?v=clip0000001/);
   });
 
+  test("everyday orders are done at once, without Claude, and Claude knows about them later", async () => {
+    const yt = await youtubeStub();
+    cleanups.push(yt.close);
+    const x = await start(() => ({ text: "Хуб." }), { youtube: yt.url });
+    const ran: string[] = [];
+    x.app.services.computer = new Computer(true, async (f, a) => { ran.push(a.join(" ")); if (a.includes("Telegram")) throw new Error("missing"); return { stdout: "40" }; });
+    const c = await Client.open(x.base, x.cookie);
+    const order = async (text: string) => { const n = c.events.filter((e) => e.type === "turn_end").length; c.send({ type: "text", text }); await c.wait(() => c.events.filter((e) => e.type === "turn_end").length > n); return c.events.findLast((e) => e.type === "delta").text as string; };
+    assert.equal(await order("Ютубро кушо"), "Кушодам.");
+    assert.match(await order("Дар Ютуб суруди Ёсамин мон"), /мондам\. «Клипи тоҷикӣ/);
+    assert.deepEqual(yt.asked, ["суруди Ёсамин"]);
+    assert.match(await order("дигарашро мон"), /«Дигар»/);
+    await order("садоро баланд кун");
+    assert.match(await order("Соат чанд аст?"), /^Соати \d\d:\d\d\.$/);
+    assert.deepEqual(ran.slice(0, 3), ["https://www.youtube.com/", "https://www.youtube.com/watch?v=clip0000001&autoplay=1", "https://www.youtube.com/watch?v=clip0000002&autoplay=1"]);
+    assert.ok(ran.some((r) => r.includes("set volume output volume 60")));
+    assert.equal(x.claude.requests.length, 0);
+    assert.equal(await order("Телеграмро кушо"), "Хуб.", "a failed order goes to Claude");
+    assert.match(JSON.stringify(x.claude.requests[0].messages), /суруди Ёсамин.*мондам/);
+    const list = (await x.api("GET", "/api/conversations")).body;
+    assert.equal((list.items ?? list)[0].title, "Ютубро кушо");
+  });
+
   test("without YouTube's answer the search page opens instead of a refusal", async () => {
     const x = await start((b) => b.messages.at(-1).content[0].type === "tool_result" ? { text: "Хуб." } : { tools: [{ name: "play_youtube", input: { query: "суруд" } }] });
     const ran: string[][] = [];
     x.app.services.computer = new Computer(true, async (f, a) => { ran.push([f, ...a]); });
     const c = await Client.open(x.base, x.cookie);
-    c.send({ type: "text", text: "суруд мон" });
+    c.send({ type: "text", text: "барои рақс чизе ёфта мон" });
     await c.wait((e) => e.type === "turn_end");
     assert.match(ran[0]![1]!, /results\?search_query=/);
   });

@@ -36,6 +36,8 @@ export class Computer {
 
   /** When the last video should be over; unknown lengths count as ten minutes. */
   videoEnds = 0;
+  /** Other results of the last search, for «дигарашро мон». */
+  nextVideos: { id: string; title: string; seconds: number | null }[] = [];
 
   async playVideo(id: string, seconds: number | null = null): Promise<void> {
     if (!/^[\w-]{11}$/.test(id)) throw new Error("not a YouTube video id");
@@ -68,6 +70,14 @@ export class Computer {
   }
 
   async openFolder(folder: keyof typeof FOLDERS): Promise<void> { this.guard(); await this.exec("/usr/bin/open", [path.join(os.homedir(), FOLDERS[folder])]); }
+
+  async changeVolume(by: number): Promise<number> {
+    this.guard();
+    const r = await this.exec("/usr/bin/osascript", ["-e", "output volume of (get volume settings)"]) as { stdout?: string } | undefined;
+    const now = Number(r?.stdout), to = Math.min(100, Math.max(0, (Number.isFinite(now) ? now : 50) + by));
+    await this.volume(to);
+    return to;
+  }
 
   async volume(percent: number): Promise<void> { this.guard(); await this.exec("/usr/bin/osascript", ["-e", `set volume output volume ${Math.round(percent)}`, "-e", `set volume output muted ${percent < 1}`]); }
 }

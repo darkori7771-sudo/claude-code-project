@@ -5,6 +5,9 @@ import type { Services } from "./tools.ts";
 import type { Speech } from "./speech/index.ts";
 import { type Lang, SentenceSplitter, TagStripper, guessLang, isEcho, isStopCommand, matchWake, parseConsent, speakable, wordCount } from "./speech/text.ts";
 import type { SttStream, TtsStream } from "./speech/types.ts";
+import { DONE, type Quick, matchQuick } from "./quick.ts";
+import { runTool } from "./tools.ts";
+import { toLocal } from "./time.ts";
 import { NOISE, UNSURE } from "./prompt.ts";
 import { Vad } from "./speech/vad.ts";
 
@@ -346,10 +349,16 @@ export class Session {
     };
     t.onAudio = report;
     const voice = channel === "voice" || o.speak ? this.voiceFor(t) : null;
+    const quick = o.attachments?.length || !this.s.computer.enabled ? null : matchQuick(text);
+    if (quick) {
+      let done = true;
+      try { done = await this.runQuick(quick, text, channel, t, voice, () => { wrote = Date.now(); if (!voice) report(); }); } catch (e) { this.fail(e); }
+      if (done) return this.end(t);
+    }
     const strip = new TagStripper();
     try {
       if (!this.conversationId) {
-        this.agent.client();
+        this.agent.client(); // fail before storing anything if there is no key
         this.conversationId = this.agent.createConversation();
         this.wire.json({ type: "conversation", id: this.conversationId });
       }
@@ -389,6 +398,60 @@ export class Session {
     } finally {
       this.end(t);
     }
+  }
+
+  /** Carries out an everyday order without Claude. False: it did not work, so Claude should take over. */
+  private async runQuick(q: Quick, text: string, channel: "voice" | "text", t: Turn, voice: ReturnType<Session["voiceFor"]> | null, wrote: () => void): Promise<boolean> {
+    const c = this.s.computer, set = this.s.settings.get();
+    const lang = set.replyLanguage === "auto" ? guessLang(text) : set.replyLanguage;
+    const other = q.do === "another" ? c.nextVideos[0] : undefined;
+    if (q.do === "another" && !other) return false;
+    const [tool, input]: [string, object] =
+      q.do === "site" ? ["open_website", { url: q.url, summary: q.name }]
+      : q.do === "app" ? ["open_app", { name: q.app }]
+      : q.do === "play" ? ["play_youtube", { query: q.query, any: q.any }]
+      : q.do === "another" ? ["play_youtube", { query: other!.title.slice(0, 200) || "video", video_id: other!.id }]
+      : q.do === "stop" ? ["stop_video", {}]
+      : q.do === "volume" ? ["set_volume", {}] : ["", {}];
+    const fresh = !this.conversationId;
+    if (fresh) this.conversationId = this.agent.createConversation();
+    const conv = this.conversationId!;
+    let reply = DONE[q.do][lang], title = "";
+    try {
+      if (q.do === "time") {
+        const at = toLocal(new Date(), set.timezone).time;
+        reply = lang === "tg" ? `Соати ${at}.` : `${reply} ${at}.`;
+      } else if (q.do === "volume") {
+        if (q.change === "mute") await c.volume(0); else await c.changeVolume(q.change);
+      } else {
+        const r = await runTool(tool, input, { conversationId: conv, signal: t.abort.signal, confirm: async () => false }, this.s);
+        if (r.isError) throw new Error(r.content);
+        if (q.do === "another") c.nextVideos.shift();
+        if (q.do === "play") {
+          const started = (JSON.parse(r.content) as { started: false | { title: string } }).started;
+          if (started) title = started.title;
+          else reply = { tg: "Натиҷаҳои ҷустуҷӯро кушодам, якеро интихоб кунед.", ru: "Открыл результаты поиска, выберите видео.", en: "I opened the search results, pick one." }[lang];
+        } else if (other) title = other.title;
+      }
+    } catch (e) {
+      if (t.abort.signal.aborted) return true;
+      console.log(`[quick] ${q.do} failed, asking Claude: ${(e as Error).message.slice(0, 200)}`);
+      if (fresh) { this.s.db.run("DELETE FROM conversations WHERE id=?", conv); this.conversationId = null; }
+      return false;
+    }
+    if (fresh) this.wire.json({ type: "conversation", id: conv });
+    const shown = title ? `${reply} «${title}»` : reply;
+    this.agent.record(conv, text, shown, channel, tool);
+    wrote();
+    this.wire.json({ type: "turn_start", turn: t.id, text, channel });
+    if (tool) { this.wire.json({ type: "tool", name: tool, state: "start", turn: t.id }); this.wire.json({ type: "tool", name: tool, state: "done", turn: t.id }); }
+    this.wire.json({ type: "delta", turn: t.id, text: shown });
+    this.wire.json({ type: "turn_end", turn: t.id, interrupted: false });
+    voice?.say(`${reply}\n`);
+    await voice?.finish();
+    if (q.do === "play" || q.do === "another") this.watchVideo();
+    if (q.do === "stop") this.media = false;
+    return true;
   }
 
   // --- confirmations ---------------------------------------------------------

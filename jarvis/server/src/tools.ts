@@ -236,19 +236,23 @@ export const TOOLS: ToolDef<any>[] = [
     input: z.object({
       query: z.string().min(2).max(200),
       video_id: z.string().regex(/^[\w-]{11}$/).optional().describe("One of the ids returned earlier"),
+      any: z.boolean().optional().describe("True when the owner left the choice open, so that the same video is not played every time"),
     }),
     async run(i, ctx, s) {
       if (!s.computer.enabled) throw new Error("Opening videos works only when JARVIS runs on the owner's Mac.");
-      if (i.video_id) { await s.computer.playVideo(i.video_id); return { started: i.video_id }; }
+      if (i.video_id) { await s.computer.playVideo(i.video_id, s.computer.nextVideos.find((v) => v.id === i.video_id)?.seconds ?? null); return { started: i.video_id }; }
       let found: Awaited<ReturnType<typeof search>> = [];
       try { found = await search(s.config.youtubeSite, i.query, ctx.signal); } catch (e) { ctx.signal.throwIfAborted(); console.error("[youtube]", (e as Error).message); }
-      const best = found.find((v) => v.seconds === null || v.seconds >= 60) ?? found[0];
+      const fit = found.filter((v) => v.seconds === null || (v.seconds >= 60 && (!i.any || v.seconds < 900)));
+      const best = (i.any ? fit[Math.floor(Math.random() * Math.min(5, fit.length))] : fit[0]) ?? found[0];
       if (!best) {
         await s.computer.openUrl(`https://www.youtube.com/results?${new URLSearchParams({ search_query: i.query })}`);
         return { started: false, opened: "the YouTube search page; the owner has to click a video" };
       }
       await s.computer.playVideo(best.id, best.seconds);
-      return { started: best, others: found.filter((v) => v !== best).slice(0, 6) };
+      const others = [...fit.filter((v) => v !== best), ...found.filter((v) => v !== best && !fit.includes(v))].slice(0, 6);
+      s.computer.nextVideos = others;
+      return { started: best, others };
     },
   }),
   tool({

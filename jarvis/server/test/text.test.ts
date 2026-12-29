@@ -153,3 +153,15 @@ test("an order that repeats JARVIS's words is not an echo", () => {
   assert.equal(parseConsent("Ҳа, фирист"), true);
   assert.equal(parseConsent("Нафирист"), false);
 });
+
+test("instant orders: whole phrases only", async () => {
+  const { matchQuick } = await import("../src/quick.ts");
+  const is = (t: string, q: object | null) => assert.deepEqual(matchQuick(t), q, t);
+  is("Ҷарвис, Телеграмро кушо", { do: "app", app: "Telegram", name: "Telegram" });
+  is("Ютуба кшо", { do: "site", url: "https://www.youtube.com", name: "YouTube" });
+  for (const t of ["мегум дар ютуб клипро мон тамошо кунам", "Дар Ютуб клипро ман тамошо кунам.", "Дар Ютуб клипҳомон тамошо кунам."]) is(t, { do: "play", query: "клипҳои нави тоҷикӣ", any: true });
+  is("Дар Ютуб як суруди Мадина Акназарова мон.", { do: "play", query: "суруди Мадина Акназарова", any: false });
+  is("включи песню Шабнами Сурайё", { do: "play", query: "песню Шабнами Сурайё", any: false });
+  is("Садояшро паст кун.", { do: "volume", change: -20 });
+  for (const t of ["Телеграмро кушо ва ба Алӣ навис", "Ба Алӣ дар Ватсап навис, ки ман дер мекунам.", "Чаро Ютубро кушодан намешавад?", "Ин клипро ман дирӯз тамошо кардам", "гузор бошад", "видео барои канал тайёр кун", "Барои Reels сенарияи сисониягӣ навис", "Ютубро накушо", "Паёмро кушо"]) is(t, null);
+});
