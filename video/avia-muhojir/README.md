@@ -26,6 +26,7 @@
    вагарна болу дум аз канор бурида мешавад.
 4. `geoprep.py`, `geoprep2.py`, `mapjson.py`, `map_render.py` — харита.
 5. `marr2.py D`, `mix2.py D` — садо. Файли FLAC-и мусиқӣ бояд дар `mus/hq/1378638.flac` бошад.
+   Барои мусиқии худи фармоишгар: `marr3.py U1 U2`, баъд `mix2.py U1` / `mix2.py U2`. Бе мусиқӣ: `mix2.py N`.
 6. `render_all.py 0 4 … 3 4` — кадрҳо, баъд `encode.sh natija.mp4`.
 
 ## Манбаъҳо ва литсензияҳо

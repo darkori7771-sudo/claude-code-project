@@ -1,7 +1,7 @@
 """Sound design + mix. Every cue is tied to a picture event (seconds on the master timeline)."""
 import sys, os, json; sys.path.insert(0,'/work/avia/tools')
 from dsp import *; import pyloudnorm as pyln
-K=sys.argv[1]; PG=dict(A=(1174.66,1760.,1479.98),D=(1174.66,1567.98,1174.66),C=(1098.8,1646.4,1098.8))[K]   # map pings tuned to the key of the track
+K=sys.argv[1]; HIT=dict(U1=37.04,U2=37.45).get(K,37.33); EG=dict(U1=-1.5,U2=-3.).get(K,.5); PG=dict(N=(1318.5,1760.,1318.5),U1=(1479.98,1864.66,1479.98),U2=(1357.3,1815.7,1357.3),A=(1174.66,1760.,1479.98),D=(1174.66,1567.98,1174.66),C=(1098.8,1646.4,1098.8))[K]   # map pings tuned to the key of the track
 import tl as T, shots
 from tl import ws,we,CUT
 S=T.S; A=S+'/work/audio/'; X=A+'sfx/'; FS=S+'/in/fsd/'; DUR=T.END; N=int(DUR*SR); t_=np.arange(N)/SR
@@ -79,7 +79,7 @@ cue('bass_thump',ws(85),-10); cue('inertia_ramp',ws(85)+.05,-17,'pk'); jet(J2,pk
 r_=sfx('riser'); r_=r_[int(1.35*SR):int(3.02*SR)]; put(fade(r_,.35,.02),33.30,-12,'pk',None,'riser'); T2=33.32; cue('sub_boom',T2+.02,-6.5,'pk'); cue('bass_drop',T2,-8.5,'pk'); cue('snap_hit',T2,-11,p=.4); cue('glass_shine',T2+.14,-11); put(reverb(sfx('ui_sparkle'),1.6,.35),T2+.36,-13,'on',-.2,'notification ding')
 cue('ui_opening',ws(100),-13,p=.6); ty=sfx('typing'); put(fade(ty,.01,.1),ws(100)+.22,-19,'on',.6,'typing'); cue('bubble_pop',ws(101),-15,p=.6)
 cue('bass_thump',ws(103),-9); cue('whoosh2',ws(103),-15,'pk'); cue('snap_hit',ws(104),-13); cue('glass_shine',ws(105),-13)
-cue('riser2',CUT['end']-.02,-12,'pk'); jet(TO,pkt(TO),36.65,37.35,38.75,-9,lambda t: pathpan('end',.9)(t-.10),1.25,.22,45,name='take-off end'); cue('sub_boom',37.33,-8,'pk'); cue('woosh',CUT['end'],-12,'pk',r=.9); put(reverb(sfx('ui_sparkle'),2.0,.4),37.52,-12,'on',.15,'final ding'); cue('glass_shine',37.76,-16,r=1.15)
+cue('riser2',CUT['end']-.02,-12,'pk'); jet(TO,pkt(TO),36.65,37.35,38.75,-9,lambda t: pathpan('end',.9)(t-.10),1.25,.22,45,name='take-off end'); cue('sub_boom',HIT,-8,'pk'); cue('woosh',CUT['end'],-12,'pk',r=.9); put(reverb(sfx('ui_sparkle'),2.0,.4),37.52,-12,'on',.15,'final ding'); cue('glass_shine',37.76,-16,r=1.15)
 # ---------------------------------------------------------------- music
 mf=A+f'music/track_{K}.wav'; mus=np.zeros((N,2))
 if os.path.exists(mf): m=load(mf); mus[:min(N,len(m))]=m[:N]
@@ -89,7 +89,7 @@ ve=rms(v,60); on=np.clip((20*np.log10(ve+1e-9)+44)/14,0,1); L=int(.40*SR);
 from scipy.ndimage import maximum_filter1d
 hold=maximum_filter1d(on,int(.30*SR)); duck=gaussian_filter1d(hold,int(.075*SR))
 def aut(pts): a=np.array(pts); return np.interp(t_,a[:,0],a[:,1])
-mg=aut([(0,-1.5),(.3,-4),(8.2,-4),(8.35,-2),(8.62,-3.5),(9.71,-1.5),(12.0,-.5),(14.29,-.5),(14.56,-.5),(14.58,0),(15.3,-3.5),(18.7,-3.5),(18.95,-2.5),(24.1,-3.5),(24.25,-2),(27.0,-3.5),(33.30,-3.5),(33.32,0),(34.0,-3.5),(36.75,-3),(37.29,-2),(37.6,-1),(38.2,-.5),(38.8,-3)])
+mg=aut([(0,-1.5),(.3,-4),(8.2,-4),(8.35,-2),(8.62,-3.5),(9.71,-1.5),(12.0,-.5),(14.29,-.5),(14.56,-.5),(14.58,0),(15.3,-3.5),(18.7,-3.5),(18.95,-2.5),(24.1,-3.5),(24.25,-2),(27.0,-3.5),(33.30,-3.5),(33.32,0),(34.0,-3.5),(36.75,-3),(37.0,-2.5+EG),(37.29,-2+EG),(37.6,-1.5+EG),(38.2,-1+EG),(38.8,-3)])
 MUS_UNDER=-8.5; MUP=float(sys.argv[2]) if len(sys.argv)>2 else 3.4; mus=mus*lin(MUP)*(10**((mg+MUS_UNDER*duck)/20))[:,None]
 # make room for the voice in the music (2-4 kHz) while he speaks
 mb=filt(mus,'band',(1500,4200)); mus=mus-mb*(.42*duck)[:,None]
