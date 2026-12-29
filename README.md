@@ -8,7 +8,3 @@
   (16 kHz mono WAV; ду гузариш: beam 5 ва beam 10; `pip install faster-whisper`).
 
 Матнҳо бо гӯш санҷида нашудаанд.
-
-## TajJarvis
-
-[`jarvis/`](jarvis/README.md) — ёрдамчии овозии шахсӣ бо забони тоҷикӣ (Claude + ElevenLabs + n8n).
