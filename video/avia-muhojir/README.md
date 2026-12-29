@@ -29,6 +29,11 @@
    Барои мусиқии худи фармоишгар: `marr3.py U1 U2`, баъд `mix2.py U1` / `mix2.py U2`. Бе мусиқӣ: `mix2.py N`.
 6. `render_all.py 0 4 … 3 4` — кадрҳо, баъд `encode.sh natija.mp4`.
 
+## Обложка (Instagram, 1080×1920)
+`cover_fonts.py` → `cover_frame.py` (кадри 1112) → `cover_matte.py` (бурриши мӯй) → `cover_person.py` (ранг, ретуш) →
+`cover_plane.py /work/avia/cover/3d/hero_ 2300 160 m` (Blender) → `cover.py cover.png 2`.
+Матн, рӯй ва самолёт дар маркази 3:4 (y 240–1680) мемонанд, рақами телефон берун аз он: дар сетка бурида мешавад.
+
 ## Манбаъҳо ва литсензияҳо
 | Чӣ | Манбаъ | Литсензия |
 |---|---|---|
@@ -41,4 +46,4 @@
 | Чароғҳои шабона | NASA (three-globe) | public domain |
 | Шрифтҳо | Noto Sans, Montserrat | OFL |
 
-Асбобҳо: Blender, RVM, MediaPipe, DeepFilterNet3, Real-ESRGAN, skia-python, FFmpeg.
+Асбобҳо: Blender, RVM, MediaPipe, DeepFilterNet3, Real-ESRGAN, ViTMatte, PyMatting, skia-python, FFmpeg.
