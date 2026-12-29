@@ -1,6 +1,7 @@
 """Sound design + mix. Every cue is tied to a picture event (seconds on the master timeline)."""
 import sys, os, json; sys.path.insert(0,'/work/avia/tools')
 from dsp import *; import pyloudnorm as pyln
+K=sys.argv[1]; PG=dict(A=(1174.66,1760.,1479.98),D=(1174.66,1567.98,1174.66),C=(1098.8,1646.4,1098.8))[K]   # map pings tuned to the key of the track
 import tl as T, shots
 from tl import ws,we,CUT
 S=T.S; A=S+'/work/audio/'; X=A+'sfx/'; FS=S+'/in/fsd/'; DUR=T.END; N=int(DUR*SR); t_=np.arange(N)/SR
@@ -57,10 +58,10 @@ cue('bubble_pop',ws(16),-13,p=.45); cue('mid_pop',ws(17),-13,p=.6); cue('snap_hi
 cue('woosh',CUT['take'],-11,'pk',r=1.15)
 # ================= 3 take-off, map, globe
 jet(TO,pkt(TO),8.05,8.50,9.6,-4.5,pathpan('take',.6),1.7,.30,40,name='take-off'); cue('sub_boom',8.56,-12,'pk',g=1.1)
-cue('whoosh2',CUT['map']+.02,-12,'pk',r=.85); ping(1318.5,8.80,-14,0.); cue('woosh',9.34,-16,'pk',p=-.35,r=1.1); ping(1760,9.46,-15,.1); cue('whoosh2',9.92,-15,'pk',p=.2,r=.8); cue('woosh',10.55,-15,'pk',p=.4,r=.95); ping(1318.5,10.97,-15,0.)
+cue('whoosh2',CUT['map']+.02,-12,'pk',r=.85); ping(PG[0],8.80,-14,0.); cue('woosh',9.34,-16,'pk',p=-.35,r=1.1); ping(PG[1],9.46,-15,.1); cue('whoosh2',9.92,-15,'pk',p=.2,r=.8); cue('woosh',10.55,-15,'pk',p=.4,r=.95); ping(PG[2],10.97,-15,0.)
 cue('riser2',11.90,-13,'pk'); cue('inertia_ramp',11.72,-14,'pk'); cue('bass_drop',ws(36),-11,'pk'); cue('ui_counter',11.95,-16); cue('ui_sparkle',ws(37),-15,p=.3)
 cue('woosh',CUT['win'],-13,'pk',r=1.2); put(fade(CAB[int(4*SR):int(4.85*SR)],.05,.15),CUT['win']-.05,-17,0.,None,'cabin'); cue('knife',CUT['girl'],-14,'pk'); put(fade(HALL[int(2*SR):int(2.9*SR)],.06,.18),CUT['girl']-.08,-15,0.,None,'hall')
-cue('drum_roll',14.52,-15,'end',g=1.1); cue('whoosh2',CUT['spkB'],-12,'pk',p=.4)
+cue('drum_roll',14.52,-19,'end',g=.9); cue('whoosh2',CUT['spkB'],-12,'pk',p=.4)
 # ================= 4 the number
 T1=14.58; cue('low_pop',T1,-9,p=.4); cue('sub_boom',T1+.03,-8.5,'pk'); cue('bubble_pop',T1+.02,-11,p=.3); cue('glass_shine',T1+.12,-11); put(reverb(sfx('ui_sparkle'),1.4,.3),T1+.30,-15,'on',.2,'ui notification')
 cue('whoosh2',15.16,-15,'pk',p=-.5,r=.9); cue('click',15.50,-12,p=.5); cue('ui_sparkle',ws(47),-13); cue('glass_shine',ws(48),-16,r=1.2); cue('ui_opening',18.90,-15,r=.8)
@@ -78,9 +79,9 @@ cue('bass_thump',ws(85),-10); cue('inertia_ramp',ws(85)+.05,-17,'pk'); jet(J2,pk
 r_=sfx('riser'); r_=r_[int(1.35*SR):int(3.02*SR)]; put(fade(r_,.35,.02),33.30,-12,'pk',None,'riser'); T2=33.32; cue('sub_boom',T2+.02,-6.5,'pk'); cue('bass_drop',T2,-8.5,'pk'); cue('snap_hit',T2,-11,p=.4); cue('glass_shine',T2+.14,-11); put(reverb(sfx('ui_sparkle'),1.6,.35),T2+.36,-13,'on',-.2,'notification ding')
 cue('ui_opening',ws(100),-13,p=.6); ty=sfx('typing'); put(fade(ty,.01,.1),ws(100)+.22,-19,'on',.6,'typing'); cue('bubble_pop',ws(101),-15,p=.6)
 cue('bass_thump',ws(103),-9); cue('whoosh2',ws(103),-15,'pk'); cue('snap_hit',ws(104),-13); cue('glass_shine',ws(105),-13)
-cue('riser2',CUT['end']-.02,-12,'pk'); jet(TO,pkt(TO),36.65,37.35,38.75,-9,lambda t: pathpan('end',.9)(t-.10),1.25,.22,45,name='take-off end'); cue('sub_boom',CUT['end']+.06,-8,'pk'); cue('woosh',CUT['end'],-12,'pk',r=.9); put(reverb(sfx('ui_sparkle'),2.0,.4),37.52,-12,'on',.15,'final ding'); cue('glass_shine',37.76,-16,r=1.15)
+cue('riser2',CUT['end']-.02,-12,'pk'); jet(TO,pkt(TO),36.65,37.35,38.75,-9,lambda t: pathpan('end',.9)(t-.10),1.25,.22,45,name='take-off end'); cue('sub_boom',37.33,-8,'pk'); cue('woosh',CUT['end'],-12,'pk',r=.9); put(reverb(sfx('ui_sparkle'),2.0,.4),37.52,-12,'on',.15,'final ding'); cue('glass_shine',37.76,-16,r=1.15)
 # ---------------------------------------------------------------- music
-mf=A+'music/final.wav'; mus=np.zeros((N,2))
+mf=A+f'music/track_{K}.wav'; mus=np.zeros((N,2))
 if os.path.exists(mf): m=load(mf); mus[:min(N,len(m))]=m[:N]
 if np.abs(mus).max()>0: mus=mus*lin(-16-pyln.Meter(SR).integrated_loudness(mus))
 # side-chain: voice envelope + picture automation
@@ -88,10 +89,17 @@ ve=rms(v,60); on=np.clip((20*np.log10(ve+1e-9)+44)/14,0,1); L=int(.40*SR);
 from scipy.ndimage import maximum_filter1d
 hold=maximum_filter1d(on,int(.30*SR)); duck=gaussian_filter1d(hold,int(.075*SR))
 def aut(pts): a=np.array(pts); return np.interp(t_,a[:,0],a[:,1])
-mg=aut([(0,-3),(.25,-5),(8.25,-5),(8.45,-2.5),(8.62,-4.5),(12.9,-4),(13.95,-5),(14.16,-26),(14.54,-30),(14.60,-1.5),(15.2,-4.5),(18.7,-4.5),(18.95,-3.5),(24.1,-4.5),(24.25,-3),(27.0,-4.5),(32.75,-4.5),(33.05,-10),(33.28,-14),(33.34,-1.5),(34.0,-4.5),(36.85,-4),(37.09,-.5),(38.1,-1),(38.8,-3)])
-MUS_UNDER=-9.0; mus=mus*lin(2.6)*(10**((mg+MUS_UNDER*duck)/20))[:,None]
+mg=aut([(0,-1.5),(.3,-4),(8.2,-4),(8.35,-2),(8.62,-3.5),(9.71,-1.5),(12.0,-.5),(14.29,-.5),(14.56,-.5),(14.58,0),(15.3,-3.5),(18.7,-3.5),(18.95,-2.5),(24.1,-3.5),(24.25,-2),(27.0,-3.5),(33.30,-3.5),(33.32,0),(34.0,-3.5),(36.75,-3),(37.29,-2),(37.6,-1),(38.2,-.5),(38.8,-3)])
+MUS_UNDER=-8.5; MUP=float(sys.argv[2]) if len(sys.argv)>2 else 3.4; mus=mus*lin(MUP)*(10**((mg+MUS_UNDER*duck)/20))[:,None]
 # make room for the voice in the music (2-4 kHz) while he speaks
 mb=filt(mus,'band',(1500,4200)); mus=mus-mb*(.42*duck)[:,None]
+# word-level guard: wherever the music comes closer than 11 dB to a word (speech band), it steps back for that word only
+_b=lambda x: filt(x,'band',(300,5000)).mean(1)
+for _ in range(3):
+    V0,M0=_b(v),_b(mus); G=np.zeros(N)
+    for i in range(len(T.WORDS)):
+        a_,b_=int(ws(i)*SR),int(max(we(i),ws(i)+.08)*SR); d_=10*np.log10((V0[a_:b_]**2).mean()+1e-12)-10*np.log10((M0[a_:b_]**2).mean()+1e-12); q_=int(.07*SR); G[max(0,a_-q_):b_+q_]=np.maximum(G[max(0,a_-q_):b_+q_],np.clip(11.3-d_,0,8))
+    mus=mus*10**(-gaussian_filter1d(G,SR*.045)/20)[:,None]
 # effects also bow slightly to the voice
 bg_=10**((-2.2*duck)/20); bus*=bg_[:,None]
 def end(x): f=np.ones(N); n=int(.32*SR); f[-n:]=np.cos(np.linspace(0,np.pi/2,n))**1.4; return x*f[:,None]
@@ -102,6 +110,13 @@ g=Pedalboard([Compressor(-13,1.6,20,160)])(mix.T.astype(np.float32),SR).T.astype
 TG=-14.7
 for _ in range(3): g=limiter(g*lin(TG-M.integrated_loudness(g)),-1.15)
 print('MIX LUFS',round(M.integrated_loudness(g),2),'TP',round(db(tp(g)),2),'voice',round(M.integrated_loudness(v),1),'sfx',round(M.integrated_loudness(bus),1),'music',round(M.integrated_loudness(mus),1) if np.abs(mus).max()>0 else None)
-sf.write(A+'mix.wav',g,SR,subtype='PCM_24'); [sf.write(A+f'stem_{n}.wav',end(x),SR,subtype='PCM_24') for n,x in(('voice',v),('sfx',bus),('music',mus))]; json.dump(sorted(LOG),open(A+'cues.json','w'),ensure_ascii=False,indent=0); print(len(LOG),'cues')
+sf.write(A+f'mix_{K}.wav',g,SR,subtype='PCM_24'); [sf.write(A+f'stem_{n}_{K}.wav',end(x),SR,subtype='PCM_24') for n,x in(('voice',v),('sfx',bus),('music',mus))]; json.dump(sorted(LOG),open(A+f'cues_{K}.json','w'),ensure_ascii=False,indent=0); print(len(LOG),'cues')
 # per-second check
 print('per-second dB',' '.join(f'{db(np.sqrt((g[i*SR:(i+1)*SR]**2).mean())):.0f}' for i in range(int(DUR))))
+
+from tl import WORDS
+bd=lambda x: filt(x,'band',(300,5000)).mean(1)
+V_,S__,M_=bd(v),bd(bus),bd(mus); q=[]
+for i,w in enumerate(WORDS):
+    a_,b_=int(ws(i)*SR),int(max(we(i),ws(i)+.08)*SR); e_=lambda x: 10*np.log10((x[a_:b_]**2).mean()+1e-12); q.append((round(float(e_(V_)-10*np.log10(10**(e_(S__)/10)+10**(e_(M_)/10))),1),round(float(e_(V_)-e_(M_)),1),w))
+q.sort(); print('voice over everything: min',q[:4],'median',q[len(q)//2][0],'| voice over music alone: min',min(x[1] for x in q),'median',sorted(x[1] for x in q)[len(q)//2])

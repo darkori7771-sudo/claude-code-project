@@ -12,7 +12,7 @@
 - `src/scenes.py`, `src/scenes2.py`, `src/comp.py` — графика, субтитрҳо, гузаришҳо.
 - `src/plane.py`, `src/plane_render.py`, `src/shots.py` — ҳавопаймои 3D (Blender).
 - `src/earth.py`, `src/mapscene.py` — харита ва кураи Замин.
-- `src/voice.py`, `src/marr.py`, `src/mix.py` — овоз, мусиқӣ, эффектҳо ва баландӣ.
+- `src/voice.py`, `src/marr2.py`, `src/mix2.py` — овоз, мусиқӣ (буриш аз рӯи тактҳо), эффектҳо ва баландӣ.
 - `src/facecheck.py` — месанҷад, ки графика ба рӯйи гӯянда нагузарад.
 
 ## Аз нав сохтан
@@ -25,7 +25,7 @@
    Барои саҳнаҳое, ки ҳавопаймо дар кадр мекӯчад (`back`, `cloud`, `end`), `PAD=260…420` лозим аст,
    вагарна болу дум аз канор бурида мешавад.
 4. `geoprep.py`, `geoprep2.py`, `mapjson.py`, `map_render.py` — харита.
-5. `music.py`, `marr.py`, `mix.py` — садо.
+5. `marr2.py D`, `mix2.py D` — садо. Файли FLAC-и мусиқӣ бояд дар `mus/hq/1378638.flac` бошад.
 6. `render_all.py 0 4 … 3 4` — кадрҳо, баъд `encode.sh natija.mp4`.
 
 ## Манбаъҳо ва литсензияҳо
@@ -34,7 +34,7 @@
 | Видеовставкаҳо | Pexels 8044791, 8044778, 4684101, 20386651, 8953708, 14136790, 8253263 | Pexels License |
 | Садои ҳавопаймо ва фурудгоҳ | Freesound (FSD50K) 251962, 251961, 219466, 331680, 121877, 178460, 418385 | CC0 |
 | Эффектҳои овозӣ | архиви фармоишгар (дар ин ҷо нест) | — |
-| Мусиқӣ | ACE-Step 1.5 XL Turbo + оҳанги худӣ, бе вокал | MIT (модел) |
+| Мусиқӣ | Art East — «Subtropic», jamendo.com/track/1378638 (бурида шуд) | CC BY 3.0: номи муаллиф ҳатмист |
 | Харита | Natural Earth, Natural Earth III (Tom Patterson) | public domain |
 | Рельеф | AWS Terrain Tiles: USGS SRTM / GMTED2010, NOAA ETOPO1 | манбаъ нишон дода шавад |
 | Чароғҳои шабона | NASA (three-globe) | public domain |
