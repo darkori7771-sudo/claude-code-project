@@ -1,0 +1,43 @@
+# Avia Muhojir — ролики рекламавӣ (Reels / TikTok / Shorts)
+
+Дар ин папка танҳо код ҳаст. Худи ролик, садоҳо ва рақами телефон дар ин ҷо нестанд,
+зеро репозиторий оммавӣ аст.
+
+Натиҷа: 1080×1920, 30 кадр/с, 38,8 с, H.264 20 Мбит/с, AAC 48 кГц, −14,7 LUFS.
+
+## Файлҳои асосӣ
+- `src/words.py` — матни ролик, калима ба калима (106 калима). Рақам аз тағйирёбандаи
+  `AVIA_PHONE` гирифта мешавад.
+- `src/tl.py` — вақти ҳар ибора, саҳна ва ҳаракати камера.
+- `src/scenes.py`, `src/scenes2.py`, `src/comp.py` — графика, субтитрҳо, гузаришҳо.
+- `src/plane.py`, `src/plane_render.py`, `src/shots.py` — ҳавопаймои 3D (Blender).
+- `src/earth.py`, `src/mapscene.py` — харита ва кураи Замин.
+- `src/voice.py`, `src/marr.py`, `src/mix.py` — овоз, мусиқӣ, эффектҳо ва баландӣ.
+- `src/facecheck.py` — месанҷад, ки графика ба рӯйи гӯянда нагузарад.
+
+## Аз нав сохтан
+Скриптҳо папкаи `/work/avia`-ро интизоранд: `in/` — видео ва садоҳои аслӣ, `tools/` — ин скриптҳо,
+`work/` — файлҳои мобайнӣ.
+
+1. `analyze.py`, `matte.py`, `stab.py`, `stats.py`, `grade.py`, `fixchroma.py`, `hand.py`, `handcut.py` — тасвири гӯянда ва ангушт.
+2. `align.py` — вақти калимаҳо; `voice.py` — тоза кардани овоз.
+3. `python shots.py`, баъд `plane_render.py <саҳна> <sampl>` ва `phone_render.py` — 3D.
+   Барои саҳнаҳое, ки ҳавопаймо дар кадр мекӯчад (`back`, `cloud`, `end`), `PAD=260…420` лозим аст,
+   вагарна болу дум аз канор бурида мешавад.
+4. `geoprep.py`, `geoprep2.py`, `mapjson.py`, `map_render.py` — харита.
+5. `music.py`, `marr.py`, `mix.py` — садо.
+6. `render_all.py 0 4 … 3 4` — кадрҳо, баъд `encode.sh natija.mp4`.
+
+## Манбаъҳо ва литсензияҳо
+| Чӣ | Манбаъ | Литсензия |
+|---|---|---|
+| Видеовставкаҳо | Pexels 8044791, 8044778, 4684101, 20386651, 8953708, 14136790, 8253263 | Pexels License |
+| Садои ҳавопаймо ва фурудгоҳ | Freesound (FSD50K) 251962, 251961, 219466, 331680, 121877, 178460, 418385 | CC0 |
+| Эффектҳои овозӣ | архиви фармоишгар (дар ин ҷо нест) | — |
+| Мусиқӣ | ACE-Step 1.5 XL Turbo + оҳанги худӣ, бе вокал | MIT (модел) |
+| Харита | Natural Earth, Natural Earth III (Tom Patterson) | public domain |
+| Рельеф | AWS Terrain Tiles: USGS SRTM / GMTED2010, NOAA ETOPO1 | манбаъ нишон дода шавад |
+| Чароғҳои шабона | NASA (three-globe) | public domain |
+| Шрифтҳо | Noto Sans, Montserrat | OFL |
+
+Асбобҳо: Blender, RVM, MediaPipe, DeepFilterNet3, Real-ESRGAN, skia-python, FFmpeg.
