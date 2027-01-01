@@ -11,13 +11,20 @@ for j,s in enumerate(SEG):                       # identical in/out points as th
     if b<0: x=x[-b:]; b=0
     voice[b:b+len(x)]+=x
 voice=voice[:N]; voice*=10**((-16-M.integrated_loudness(voice))/20)
-bed,_=sf.read(f'{ROOT}/work/music/bed.wav'); bed=bed[:N]; bed=np.pad(bed,((0,N-len(bed)),(0,0)))
+import os; USER=f'{ROOT}/work/music_user.wav'; MUSIC,DUCK=-27.,-6.5
+if os.path.exists(USER):                         # the author's own track, from its first downbeat: bar = 2.478 s, a new layer enters at 19.83 s = WhatsApp icon
+    def peq(x,f,g,q):
+        A=10**(g/40); w=2*np.pi*f/SR; al=np.sin(w)/(2*q); c=np.cos(w); b=np.array([1+al*A,-2*c,1-al*A]); d=np.array([1+al/A,-2*c,1-al/A]); return ss.lfilter(b/d[0],d/d[0],x,axis=0)
+    bed,_=sf.read(USER); k=int(.059*SR); bed=bed[k:k+N]; bed=ss.sosfilt(ss.butter(2,35,'high',fs=SR,output='sos'),bed,axis=0)
+    bed=peq(peq(bed,350,-2.5,.9),1900,-4,.8); bed*=10**((-20-M.integrated_loudness(bed))/20); bed[:240]*=np.linspace(0,1,240)[:,None]
+    t=np.arange(N)/SR; f=np.clip((DUR-t)/.50,0,1); bed*=(f*f*(3-2*f))[:,None]; MUSIC,DUCK=-24.,-6.0
+else: bed,_=sf.read(f'{ROOT}/work/music/bed.wav'); bed=bed[:N]; bed=np.pad(bed,((0,N-len(bed)),(0,0)))
 # side-chain: music steps back as soon as he speaks and returns slowly
 e=ss.sosfiltfilt(ss.butter(2,[180,4000],'band',fs=SR,output='sos'),voice); e=np.sqrt(np.convolve(e**2,np.ones(960)/960,'same')); act=np.clip((20*np.log10(e+1e-9)+40)/12,0,1)
 act=np.concatenate([act[2400:],np.zeros(2400)])  # 50 ms look-ahead
 g=np.empty(N); v=0.; ka,kr=np.exp(-1/(.05*SR)),np.exp(-1/(.38*SR))
 for i,a in enumerate(act): k=ka if a>v else kr; v=k*v+(1-k)*a; g[i]=v
-MUSIC,DUCK=-27.,-6.5; music=bed*(10**((MUSIC+20)/20)*10**(DUCK*g/20))[:,None]
+music=bed*(10**((MUSIC+20)/20)*10**(DUCK*g/20))[:,None]
 CAT={i['id']:i for i in json.load(open(f'{SK}/catalog.json'))}; ANCH={'whoosh':'peak','impact':'peak'}
 T=sc; CUES=[(.03,'30_bass_drop',-15),(sc.wt(2)+.06,'42_mid_pop',-20),(cam.T_IN[0]+.20,'32_whoosh_2',-12),(T.T_COL+.05,'10_click2',-20),(T.T_LAB+.04,'13_tap',-23),(T.T_D9+.05,'06_click',-20.5),
  (cam.T_OUT[0]+.30,'09_blur_in',-20),(T.T_WA+.09,'34_bubble_pop_up',-17),(T.T_SEND+.16,'send-swoosh',-16),(sc.wt(77)+.10,'44_high_tick',-23),(sc.wt(77)+.60,'45_high_tick_2',-24),(sc.wt(77)+1.10,'44_high_tick',-24),
